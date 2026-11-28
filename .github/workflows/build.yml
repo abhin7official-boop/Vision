@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    paths: ['project.zip', '.github/workflows/build.yml']
+    paths: ['project.zip3.zip', '.github/workflows/build.yml']
   workflow_dispatch:
 jobs:
   build:
@@ -16,7 +16,7 @@ jobs:
         with:
           gradle-version: '8.7'
       - run: |
-          unzip -q project.zip -d app-project
+          unzip -q project.zip3.zip -d app-project
           SETTINGS=$(find app-project -name 'settings.gradle*' | head -n 1)
           if [ -z "$SETTINGS" ]; then echo "No settings.gradle in zip"; exit 1; fi
           cd "$(dirname "$SETTINGS")"
