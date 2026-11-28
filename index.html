@@ -3,289 +3,125 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0507">
 <title>Vision</title>
 <style>
-:root{--holo:#4df3ff;--red:#ff3b3b;--bg:#02060f}
-html{height:100%;background:radial-gradient(ellipse at 50% 40%,#0a2038 0,var(--bg) 70%)}
-body{margin:0;height:100%;overflow:hidden;color:var(--holo);font-family:"Courier New",monospace}
+:root{--text:#f3f4f7;--muted:rgba(255,255,255,.5);--line:rgba(255,255,255,.1)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;color:var(--text);font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+html{background:radial-gradient(90% 60% at 50% 42%,#240a0e 0,#0a0507 55%,#030203 100%)}
 canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
-.scan{position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(77,243,255,.06) 0 1px,transparent 1px 4px)}
-#ui{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;pointer-events:none;padding:calc(env(safe-area-inset-top,0px) + 26px) 20px calc(env(safe-area-inset-bottom,0px) + 26px);box-sizing:border-box;text-align:center}
-#title{letter-spacing:.6em;padding-left:.6em;font-size:16px;text-shadow:0 0 12px var(--holo)}
-#sub{font-size:10px;letter-spacing:.3em;color:var(--red);margin-top:6px}
-#status{font-size:12px;color:#4df3ffcc;min-height:2.6em;max-width:320px}
-#status.hit{color:var(--red);text-shadow:0 0 10px var(--red)}
-#start{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#02060fcc;border:1px solid var(--holo);color:var(--holo);padding:14px 28px;font:inherit;font-size:14px;letter-spacing:.3em;border-radius:3px;box-shadow:0 0 16px #4df3ff55}
+header{position:fixed;top:0;left:0;right:0;text-align:center;padding:calc(env(safe-area-inset-top,0px) + 18px) 0 0;pointer-events:none}
+.title{font-weight:300;font-size:15px;letter-spacing:.55em;padding-left:.55em;text-shadow:0 0 18px rgba(255,77,77,.6)}
+.sub{margin-top:8px;font-size:10px;letter-spacing:.28em;text-transform:uppercase;color:var(--muted);display:inline-flex;align-items:center;gap:8px}
+.sub i{width:6px;height:6px;border-radius:50%;background:#555}
+.live .sub i{background:#4ade80;box-shadow:0 0 8px #4ade80}
+.hud{position:fixed;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;align-items:flex-end;justify-content:space-between;gap:12px;pointer-events:none}
+.stats{flex:1;max-width:240px;border:1px solid var(--line);background:rgba(255,255,255,.05);border-radius:16px;padding:4px 14px;backdrop-filter:blur(12px)}
+.stat{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:11px;color:var(--muted);letter-spacing:.08em}
+.stat+.stat{border-top:1px solid var(--line)}
+.stat b{margin-left:auto;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.bar{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
+.bar div{height:100%;width:0;background:linear-gradient(90deg,#ff4d4d,#ff9a8a)}
+.bar~b{margin-left:0;min-width:34px;text-align:right}
+.preview{position:relative;width:92px;height:122px;border-radius:16px;overflow:hidden;border:1px solid var(--line);opacity:0;transition:opacity .4s;background:#000}
+.live .preview{opacity:1}
+.preview video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.preview span{position:absolute;left:8px;top:8px;font-size:9px;letter-spacing:.2em;padding:3px 6px;border-radius:6px;background:rgba(0,0,0,.55)}
+#start{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 30px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:14px;letter-spacing:.12em;backdrop-filter:blur(10px);cursor:pointer}
 #start:focus-visible{outline:2px solid #fff;outline-offset:3px}
-video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:.6;filter:brightness(.6) saturate(.7) contrast(1.1);pointer-events:none;z-index:-1}
 </style>
 </head>
 <body>
-<canvas id="cv"></canvas>
-<div class="scan"></div>
-<div id="ui"><div><div id="title">VISION</div><div id="sub">WEB-SHOOTER PROTOCOL</div></div><div id="status">Tap START. The hologram follows your hand: pinch to resize, make the web sign to shoot.</div></div>
-<button id="start">START</button>
-<video id="cam" playsinline muted></video>
+<header><div class="title">VISION</div><div class="sub"><i></i><span id="sub">Standby</span></div></header>
+<button id="start">Start camera</button>
+<div class="hud">
+  <div class="stats">
+    <div class="stat"><span>HAND</span><b id="stHand">Standby</b></div>
+    <div class="stat"><span>PINCH</span><div class="bar"><div id="bPinch"></div></div><b id="vPinch">0%</b></div>
+    <div class="stat"><span>SPREAD</span><div class="bar"><div id="bSpread"></div></div><b id="vSpread">0%</b></div>
+  </div>
+  <div class="preview"><video id="cam" playsinline muted></video><span>LIVE</span></div>
+</div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script type="module">
 import {HandLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
-
 const $ = id => document.getElementById(id);
-const cv = $("cv"), ctx = cv.getContext("2d"), video = $("cam"), statusEl = $("status"), startBtn = $("start");
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const rnd = (a, b) => a + Math.random() * (b - a);
-let W = 0, H = 0;
+const video = $("cam"), startBtn = $("start");
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k;
+const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+
+/* ---------- Scene ---------- */
+const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor(0x000000, 0);
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, .1, 100), group = new THREE.Group();
+scene.add(group);
+
+const N = 6000, base = new Float32Array(N * 3), col = new Float32Array(N * 3), rnd = new Float32Array(N), pos = new Float32Array(N * 3);
+const cA = new THREE.Color(0xff2d2d), cB = new THREE.Color(0xffb4a8), tmp = new THREE.Color();
+for (let i = 0; i < N; i++) {
+  const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+  const r = i < N * .3 ? 1 : Math.cbrt(Math.random());          // 30% shell, 70% filled volume
+  base[i * 3] = r * Math.sin(ph) * Math.cos(th); base[i * 3 + 1] = r * Math.cos(ph); base[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+  tmp.copy(cA).lerp(cB, Math.pow(Math.random(), 3)); const b = .55 + Math.random() * .45;
+  col.set([tmp.r * b, tmp.g * b, tmp.b * b], i * 3);
+  rnd[i] = Math.random();
+}
+const geo = new THREE.BufferGeometry();
+geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+group.add(new THREE.Points(geo, new THREE.PointsMaterial({size: .022, vertexColors: true, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false})));
+
+// Orbit rings with a bright comet on each
+const rings = [];
+function makeRing(rx, ry, ex, ey, ez, speed) {
+  const p = [];
+  for (let i = 0; i < 220; i++) { const a = i / 220 * Math.PI * 2; p.push(new THREE.Vector3(Math.cos(a) * rx, Math.sin(a) * ry, 0)); }
+  const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(p),
+    new THREE.LineBasicMaterial({color: 0xff5a5a, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false}));
+  line.rotation.set(ex, ey, ez);
+  const comet = new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]),
+    new THREE.PointsMaterial({size: .09, color: 0xffffff, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false}));
+  line.add(comet); group.add(line);
+  rings.push({line, comet, rx, ry, speed, ph: Math.random() * 6});
+}
+makeRing(1.28, 1.02, .2, 0, 0, .9);
+makeRing(1.2, .96, 1.1, .6, 0, -.7);
+makeRing(1.1, .9, .4, 1.3, .8, .55);
 
 function resize() {
-  const d = Math.min(devicePixelRatio || 1, 2);
-  W = innerWidth; H = innerHeight;
-  cv.width = W * d; cv.height = H * d;
-  ctx.setTransform(d, 0, 0, d, 0, 0);
+  const w = innerWidth, h = innerHeight, a = w / h;
+  renderer.setSize(w, h); camera.aspect = a;
+  camera.position.z = Math.max(4, 2.7 / a);
+  camera.updateProjectionMatrix();
 }
-addEventListener("resize", resize);
-resize();
+addEventListener("resize", resize); resize();
 
-/* ---------- Web drawing ---------- */
-const SPOKES = 12, RINGS = 5;
-function makeWeb() {
-  return {
-    sj: Array.from({length: SPOKES}, () => rnd(-.1, .1)),
-    sl: Array.from({length: SPOKES}, () => rnd(.85, 1)),
-    rj: Array.from({length: RINGS}, () => Array.from({length: SPOKES}, () => rnd(.9, 1.05)))
-  };
-}
-function drawWeb(w, cx, cy, r, prog, alpha, rot) {
-  if (alpha <= .01) return;
-  const ang = i => rot + i * 2 * Math.PI / SPOKES + w.sj[i];
-  ctx.save(); ctx.lineCap = "round"; ctx.lineWidth = 1;
-  for (let k = 0; k < RINGS; k++) {
-    const f = (k + 1) / RINGS, a = clamp((prog - f * .6) / .4, 0, 1) * alpha;
-    if (a <= 0) continue;
-    ctx.strokeStyle = `rgba(190,248,255,${a * .85})`;
-    const pts = [];
-    for (let i = 0; i < SPOKES; i++) {
-      const rr = r * f * w.rj[k][i];
-      pts.push([cx + Math.cos(ang(i)) * rr, cy + Math.sin(ang(i)) * rr]);
-    }
-    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 0; i < SPOKES; i++) {
-      const q = pts[i], p = pts[(i + 1) % SPOKES];
-      const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
-      ctx.quadraticCurveTo(cx + (mx - cx) * .86, cy + (my - cy) * .86, p[0], p[1]); // sagging thread
-    }
-    ctx.stroke();
-  }
-  ctx.strokeStyle = `rgba(255,255,255,${alpha * .95})`; ctx.lineWidth = 1.6;
-  ctx.shadowBlur = 10; ctx.shadowColor = "#4df3ff";
-  const sp = Math.min(1, prog * 1.5);
-  ctx.beginPath();
-  for (let i = 0; i < SPOKES; i++) {
-    const l = r * w.sl[i] * sp;
-    ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ang(i)) * l, cy + Math.sin(ang(i)) * l);
-  }
-  ctx.stroke();
-  ctx.shadowBlur = 0;
-  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * .18);
-  g.addColorStop(0, `rgba(255,59,59,${alpha * .8})`); g.addColorStop(1, "rgba(255,59,59,0)");
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r * .18, 0, 7); ctx.fill();
-  ctx.restore();
-}
-
-/* ---------- Shots ---------- */
-const webs = [];
-let hitUntil = 0;
-function spawn(ox, oy, tx, ty) {
-  webs.push({w: makeWeb(), ox, oy, tx, ty, t0: performance.now(), r: Math.min(W, H) * .34});
-  if (webs.length > 4) webs.shift();
-  statusEl.textContent = "WEB SHOT"; statusEl.className = "hit";
-  hitUntil = performance.now() + 700;
-  try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
-}
-function drawShot(s, now) {
-  const age = now - s.t0;
-  const fade = age < 2600 ? 1 : Math.max(0, 1 - (age - 2600) / 1000);
-  const th = Math.min(1, age / 200);
-  ctx.save(); ctx.lineCap = "round"; ctx.strokeStyle = `rgba(255,255,255,${fade})`; ctx.lineWidth = 2.2;
-  ctx.shadowBlur = 14; ctx.shadowColor = "#ff3b3b";
-  ctx.beginPath(); ctx.moveTo(s.ox, s.oy);
-  ctx.lineTo(s.ox + (s.tx - s.ox) * th, s.oy + (s.ty - s.oy) * th); ctx.stroke();
-  ctx.restore();
-  if (age > 200) drawWeb(s.w, s.tx, s.ty, s.r, Math.min(1, (age - 200) / 700), fade, 0);
-  return age < 3600;
-}
-cv.addEventListener("pointerdown", e => spawn(W / 2, H, e.clientX, e.clientY)); // tap fallback
-
-/* ---------- Hologram HUD ---------- */
-function hud(t) {
-  ctx.save();
-  ctx.strokeStyle = "rgba(77,243,255,.6)"; ctx.lineWidth = 2;
-  const o = 16, l = 26;
-  [[o, o, 1, 1], [W - o, o, -1, 1], [o, H - o, 1, -1], [W - o, H - o, -1, -1]].forEach(([x, y, sx, sy]) => {
-    ctx.beginPath(); ctx.moveTo(x, y + sy * l); ctx.lineTo(x, y); ctx.lineTo(x + sx * l, y); ctx.stroke();
-  });
-  const sy = (t * 90) % H, g = ctx.createLinearGradient(0, sy - 30, 0, sy);
-  g.addColorStop(0, "rgba(77,243,255,0)"); g.addColorStop(1, "rgba(77,243,255,.18)");
-  ctx.fillStyle = g; ctx.fillRect(0, sy - 30, W, 30);
-  ctx.restore();
-}
-
-/* ---------- Holographic projector table ---------- */
-const BLOB = [[0,0,.8,.45],[-.45,.1,.4,.3],[.5,-.2,.4,.28],[.2,.4,.35,.2],[-.3,-.4,.3,.2]];
-const dots = [];
-while (dots.length < 420) {
-  const x = rnd(-1, 1), z = rnd(-1, 1);
-  if (BLOB.some(([a, b, rx, rz]) => ((x - a) / rx) ** 2 + ((z - b) / rz) ** 2 < 1)) dots.push({x, z, h: rnd(0, .05), p: rnd(0, 6.3)});
-}
-const pillars = Array.from({length: 8}, () => { const d = dots[Math.floor(rnd(0, dots.length))]; return {x: d.x, z: d.z, h: rnd(.25, .6), p: rnd(0, 6.3)}; });
-const cards = [{x: -.75, y: .8, z: .1, t: "HEAT SIGNATURE", v: 880}, {x: .05, y: .95, z: -.25, t: "UPLINK", v: 412}, {x: .8, y: .75, z: .15, t: "SECTOR 07", v: 1940}];
-let hx = W / 2, hy = H * .66, hs = 1;
-const tgt = {x: W / 2, y: H * .66, s: 1};
-
-function holo(t) {
-  const f = Math.min(W, H * .75) * 1.3 * hs, T = 1.0, sT = Math.sin(T), cT = Math.cos(T), D = 3.2;
-  const cyw = Math.cos(t * .25), syw = Math.sin(t * .25);
-  const P = (x, y, z, yawOn = true) => {
-    const X = yawOn ? x * cyw - z * syw : x, Z = yawOn ? x * syw + z * cyw : z;
-    const yy = y * cT + Z * sT, zz = -y * sT + Z * cT + D, k = f / zz;
-    return {x: hx + X * k, y: hy - yy * k, k};
-  };
-  ctx.save(); ctx.lineJoin = "round";
-  // plane
-  const c = [P(-1, 0, -1), P(1, 0, -1), P(1, 0, 1), P(-1, 0, 1)];
-  ctx.beginPath(); c.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath();
-  ctx.fillStyle = "rgba(10,90,130,.28)"; ctx.fill();
-  ctx.strokeStyle = "rgba(77,243,255,.28)"; ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let i = -4; i <= 4; i++) {
-    const g = i / 4; let a = P(g, 0, -1), b = P(g, 0, 1);
-    ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
-    a = P(-1, 0, g); b = P(1, 0, g); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
-  }
-  ctx.stroke();
-  ctx.strokeStyle = "rgba(120,250,255,.9)"; ctx.lineWidth = 1.6; ctx.shadowBlur = 10; ctx.shadowColor = "#4df3ff";
-  ctx.beginPath(); c.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); ctx.stroke();
-  ctx.shadowBlur = 0;
-  // glowing terrain dots
-  for (const d of dots) {
-    const p = P(d.x, d.h, d.z), s = Math.max(1.2, p.k * .012);
-    ctx.fillStyle = `rgba(150,250,255,${.3 + .5 * Math.sin(t * 2 + d.p) ** 2})`;
-    ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
-  }
-  // projector rings + beams
-  ctx.shadowBlur = 8; ctx.shadowColor = "#4df3ff";
-  [[.32, 1], [.22, -1]].forEach(([r, dir], j) => {
-    ctx.strokeStyle = j ? "rgba(77,243,255,.5)" : "rgba(160,250,255,.85)"; ctx.lineWidth = 1.6;
-    ctx.setLineDash(j ? [5, 6] : []); ctx.lineDashOffset = -t * 20 * dir;
-    ctx.beginPath();
-    for (let i = 0; i <= 48; i++) { const a = i / 48 * 6.283, p = P(Math.cos(a) * r, 0, Math.sin(a) * r, false); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }
-    ctx.stroke();
-  });
-  ctx.setLineDash([]);
-  for (let i = 0; i < 6; i++) {
-    const a = i / 6 * 6.283 + t * .4, p0 = P(Math.cos(a) * .3, 0, Math.sin(a) * .3, false), p1 = P(Math.cos(a) * .3, .9, Math.sin(a) * .3, false);
-    const g = ctx.createLinearGradient(p0.x, p0.y, p1.x, p1.y);
-    g.addColorStop(0, "rgba(77,243,255,.55)"); g.addColorStop(1, "rgba(77,243,255,0)");
-    ctx.strokeStyle = g; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
-  }
-  // data pillars
-  for (const q of pillars) {
-    const h = q.h * (.8 + .2 * Math.sin(t * 1.5 + q.p)), a = P(q.x, 0, q.z), b = P(q.x, h, q.z);
-    const g = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-    g.addColorStop(0, "#ff3b3b"); g.addColorStop(1, "#ffd24d");
-    ctx.strokeStyle = g; ctx.lineWidth = clamp(a.k * .02, 2, 5); ctx.shadowColor = "#ff3b3b"; ctx.shadowBlur = 8;
-    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-  }
-  ctx.shadowBlur = 0;
-  // floating info cards
-  for (const cd of cards) {
-    const p = P(cd.x, cd.y, cd.z, false), w = p.k * .5, h = p.k * .3, x = p.x - w / 2, y = p.y - h / 2, fs = Math.max(7, w * .1);
-    ctx.fillStyle = "rgba(8,50,80,.5)"; ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = "rgba(120,250,255,.85)"; ctx.lineWidth = 1; ctx.strokeRect(x, y, w, h);
-    ctx.fillStyle = "#ff3b3b"; ctx.fillRect(x, y, w, h * .28);
-    ctx.fillStyle = "#fff"; ctx.font = `bold ${fs}px "Courier New",monospace`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    ctx.fillText(cd.t, x + w * .06, y + h * .14);
-    ctx.fillStyle = "rgba(190,248,255,.9)"; ctx.fillText("LIVE SCAN", x + w * .06, y + h * .42);
-    const g = ctx.createRadialGradient(x + w * .3, y + h * .72, 0, x + w * .3, y + h * .72, h * .22);
-    g.addColorStop(0, "rgba(255,90,90,.9)"); g.addColorStop(1, "rgba(77,243,255,0)");
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x + w * .3, y + h * .72, h * .22, 0, 7); ctx.fill();
-    ctx.fillStyle = "#4df3ff"; ctx.fillText(String(Math.round(cd.v + 30 * Math.sin(t + cd.x * 5))), x + w * .62, y + h * .72);
-  }
-  ctx.restore();
-}
-
-/* ---------- Hand ---------- */
-const LINKS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
-function drawHand(pts, on) {
-  ctx.save(); ctx.lineCap = "round"; ctx.lineWidth = 1.5; ctx.shadowBlur = 8;
-  ctx.strokeStyle = on ? "rgba(255,90,90,.9)" : "rgba(77,243,255,.85)";
-  ctx.shadowColor = on ? "#ff3b3b" : "#4df3ff";
-  ctx.beginPath();
-  for (const [a, b] of LINKS) { ctx.moveTo(pts[a].x, pts[a].y); ctx.lineTo(pts[b].x, pts[b].y); }
-  ctx.stroke();
-  ctx.fillStyle = "#fff";
-  for (const p of pts) { ctx.beginPath(); ctx.arc(p.x, p.y, 2.4, 0, 7); ctx.fill(); }
-  if (on) { ctx.fillStyle = "#ff3b3b"; for (const i of [8, 20]) { ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, 6, 0, 7); ctx.fill(); } }
-  ctx.restore();
-}
-function map(l) {
-  const vw = video.videoWidth || 480, vh = video.videoHeight || 640, s = Math.max(W / vw, H / vh);
-  return {x: (W - vw * s) / 2 + (1 - l.x) * vw * s, y: (H - vh * s) / 2 + l.y * vh * s};
-}
-// Web sign: index and pinky out, middle and ring folded (thumb ignored)
-function isWebSign(lm) {
+/* ---------- Gesture state ---------- */
+const S = {scale: 1, scatter: 0, rot: 0}, T = {scale: 1, scatter: 0, rot: 0};
+let hand = false;
+function readHand(lm) {
   const vw = video.videoWidth || 480, vh = video.videoHeight || 640;
   const d = (a, b) => Math.hypot((a.x - b.x) * vw, (a.y - b.y) * vh);
-  const w = lm[0], ratio = (t, m) => d(lm[t], w) / d(lm[m], w);
-  return ratio(8, 5) > 1.6 && ratio(20, 17) > 1.5 && ratio(12, 9) < 1.4 && ratio(16, 13) < 1.4;
+  const palm = d(lm[0], lm[9]) || 1;
+  const pinch = d(lm[4], lm[8]) / palm;
+  const open = [8, 12, 16, 20].reduce((s, i) => s + d(lm[i], lm[0]), 0) / 4 / palm;
+  T.scale = clamp(.35 + pinch * 1.1, .35, 1.7);
+  T.scatter = clamp((open - 1.5) / .8, 0, 1) * 1.3;
+  T.rot = (.5 - lm[9].x) * 5;
 }
-function fire(p) {
-  const ox = (p[0].x + p[5].x + p[17].x) / 3, oy = (p[0].y + p[5].y + p[17].y) / 3;
-  const dx = p[9].x - p[0].x, dy = p[9].y - p[0].y, len = Math.hypot(dx, dy);
-  let tx = W / 2, ty = H * .42;
-  if (len > 30) {
-    const dist = Math.max(W, H) * .5;
-    tx = clamp(ox + dx / len * dist, W * .15, W * .85);
-    ty = clamp(oy + dy / len * dist, H * .2, H * .8);
-  }
-  spawn(ox, oy, tx, ty);
-}
+let dragX = null;
+addEventListener("pointerdown", e => { if (e.target === renderer.domElement) dragX = e.clientX; });
+addEventListener("pointerup", () => dragX = null);
+addEventListener("pointermove", e => { if (dragX !== null) { T.rot += (e.clientX - dragX) * .01; dragX = e.clientX; } });
 
-/* ---------- Tracking + loop ---------- */
-let landmarker = null, lastVT = -1, pts = null, on = false, hold = 0, lastShot = 0, lastText = "";
-function track(now) {
-  if (!landmarker || video.readyState < 2 || video.currentTime === lastVT) return;
-  lastVT = video.currentTime;
-  const res = landmarker.detectForVideo(video, now);
-  if (res.landmarks && res.landmarks.length) {
-    const lm = res.landmarks[0];
-    pts = lm.map(map); on = isWebSign(lm);
-    const vw = video.videoWidth || 480, vh = video.videoHeight || 640;
-    const dd = (a, b) => Math.hypot((a.x - b.x) * vw, (a.y - b.y) * vh);
-    tgt.x = pts[9].x; tgt.y = pts[9].y;
-    tgt.s = clamp(.55 + dd(lm[4], lm[8]) / dd(lm[0], lm[9]) * .9, .55, 1.5);
-    hold = on ? hold + 1 : 0;
-    if (hold >= 2 && now - lastShot > 1000) { lastShot = now; fire(pts); }
-  } else { pts = null; on = false; hold = 0; tgt.x = W / 2; tgt.y = H * .66; tgt.s = 1; }
-}
-function frame(now) {
-  requestAnimationFrame(frame);
-  track(now);
-  ctx.clearRect(0, 0, W, H);
-  hx += (tgt.x - hx) * .15; hy += (tgt.y - hy) * .15; hs += (tgt.s - hs) * .12;
-  hud(now / 1000);
-  holo(now / 1000);
-  for (let i = webs.length - 1; i >= 0; i--) if (!drawShot(webs[i], now)) webs.splice(i, 1);
-  if (pts) drawHand(pts, on);
-  if (landmarker && now > hitUntil) {
-    const t = pts ? (on ? "WEB-SHOOTER ARMED" : "HAND LOCKED: fold middle and ring fingers") : "SHOW YOUR HAND";
-    if (t !== lastText) { statusEl.textContent = t; statusEl.className = ""; lastText = t; }
-  }
-}
-requestAnimationFrame(frame);
-
+/* ---------- Camera + tracking ---------- */
+let landmarker = null, lastVT = -1;
 async function start() {
-  startBtn.disabled = true;
-  statusEl.textContent = "Loading hand tracking...";
+  startBtn.disabled = true; startBtn.textContent = "Loading...";
   try {
     const fs = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
     landmarker = await HandLandmarker.createFromOptions(fs, {
@@ -295,12 +131,49 @@ async function start() {
     video.srcObject = await navigator.mediaDevices.getUserMedia({video: {facingMode: "user", width: {ideal: 480}, height: {ideal: 640}}, audio: false});
     await video.play();
     startBtn.style.display = "none";
+    document.body.classList.add("live");
+    setText($("sub"), "Active");
   } catch (err) {
-    landmarker = null; startBtn.disabled = false;
-    statusEl.textContent = "Could not start: " + (err.message || err) + ". Allow the camera and use an https page. You can still tap the screen to shoot a web.";
+    landmarker = null; startBtn.disabled = false; startBtn.textContent = "Start camera";
+    setText($("sub"), "Camera unavailable");
   }
 }
 startBtn.addEventListener("click", start);
+
+/* ---------- Render loop ---------- */
+const clock = new THREE.Clock();
+function frame() {
+  requestAnimationFrame(frame);
+  const t = clock.getElapsedTime();
+  if (landmarker && video.readyState >= 2 && video.currentTime !== lastVT) {
+    lastVT = video.currentTime;
+    const res = landmarker.detectForVideo(video, performance.now());
+    hand = !!(res.landmarks && res.landmarks.length);
+    if (hand) readHand(res.landmarks[0]); else { T.scatter = 0; T.scale = 1; }
+  }
+  S.scale = lerp(S.scale, T.scale, .12); S.scatter = lerp(S.scatter, T.scatter, .1); S.rot = lerp(S.rot, T.rot, .08);
+  group.rotation.y = S.rot + t * .12; group.rotation.x = Math.sin(t * .25) * .25;
+
+  for (let i = 0, p = 0; i < N; i++, p += 3) {
+    const k = S.scale * (1 + S.scatter * rnd[i] * 2.2) * (1 + .012 * Math.sin(t * 1.4)) + Math.sin(t * 2 + rnd[i] * 40) * .01;
+    pos[p] = base[p] * k; pos[p + 1] = base[p + 1] * k; pos[p + 2] = base[p + 2] * k;
+  }
+  geo.attributes.position.needsUpdate = true;
+  for (const r of rings) {
+    r.line.scale.setScalar(S.scale * (1 + S.scatter * .25));
+    r.line.rotation.z += r.speed * .002;
+    const a = t * r.speed * 1.4 + r.ph;
+    r.comet.position.set(Math.cos(a) * r.rx, Math.sin(a) * r.ry, 0);
+  }
+  renderer.render(scene, camera);
+
+  setText($("stHand"), landmarker ? (hand ? "Tracking" : "Searching") : "Standby");
+  const pp = hand ? Math.round(clamp((T.scale - .35) / 1.35, 0, 1) * 100) : 0, sp = hand ? Math.round(clamp(T.scatter / 1.3, 0, 1) * 100) : 0;
+  $("bPinch").style.width = pp + "%"; $("bSpread").style.width = sp + "%";
+  setText($("vPinch"), pp + "%"); setText($("vSpread"), sp + "%");
+  if (landmarker) setText($("sub"), hand ? "Tracking" : "Active");
+}
+frame();
 </script>
 </body>
 </html>
