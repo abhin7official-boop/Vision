@@ -20,6 +20,7 @@ jobs:
           SETTINGS=$(find app-project -name 'settings.gradle*' | head -n 1)
           if [ -z "$SETTINGS" ]; then echo "No settings.gradle in zip"; exit 1; fi
           cd "$(dirname "$SETTINGS")"
+          sed -i 's/fun setMode(/@JvmName("applyMode") fun setMode(/' app/src/main/java/com/vision/assistant/ClapService.kt
           gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
