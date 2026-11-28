@@ -1,4 +1,216 @@
 <!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vision</title>
+<style>
+:root{--holo:#4df3ff;--red:#ff3b3b;--bg:#02060f}
+html{height:100%;background:radial-gradient(ellipse at 50% 40%,#0a2038 0,var(--bg) 70%)}
+body{margin:0;height:100%;overflow:hidden;color:var(--holo);font-family:"Courier New",monospace}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.scan{position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(77,243,255,.06) 0 1px,transparent 1px 4px)}
+#ui{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;pointer-events:none;padding:calc(env(safe-area-inset-top,0px) + 26px) 20px calc(env(safe-area-inset-bottom,0px) + 26px);box-sizing:border-box;text-align:center}
+#title{letter-spacing:.6em;padding-left:.6em;font-size:16px;text-shadow:0 0 12px var(--holo)}
+#sub{font-size:10px;letter-spacing:.3em;color:var(--red);margin-top:6px}
+#status{font-size:12px;color:#4df3ffcc;min-height:2.6em;max-width:320px}
+#status.hit{color:var(--red);text-shadow:0 0 10px var(--red)}
+#start{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#02060fcc;border:1px solid var(--holo);color:var(--holo);padding:14px 28px;font:inherit;font-size:14px;letter-spacing:.3em;border-radius:3px;box-shadow:0 0 16px #4df3ff55}
+#start:focus-visible{outline:2px solid #fff;outline-offset:3px}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:.6;filter:brightness(.6) saturate(.7) contrast(1.1);pointer-events:none;z-index:-1}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div class="scan"></div>
+<div id="ui"><div><div id="title">VISION</div><div id="sub">WEB-SHOOTER PROTOCOL</div></div><div id="status">Tap START. The hologram follows your hand: pinch to resize, make the web sign to shoot.</div></div>
+<button id="start">START</button>
+<video id="cam" playsinline muted></video>
+
+<script type="module">
+import {HandLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+const $ = id => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), video = $("cam"), statusEl = $("status"), startBtn = $("start");
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const rnd = (a, b) => a + Math.random() * (b - a);
+let W = 0, H = 0;
+
+function resize() {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * d; cv.height = H * d;
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+}
+addEventListener("resize", resize);
+resize();
+
+/* ---------- Web drawing ---------- */
+const SPOKES = 12, RINGS = 5;
+function makeWeb() {
+  return {
+    sj: Array.from({length: SPOKES}, () => rnd(-.1, .1)),
+    sl: Array.from({length: SPOKES}, () => rnd(.85, 1)),
+    rj: Array.from({length: RINGS}, () => Array.from({length: SPOKES}, () => rnd(.9, 1.05)))
+  };
+}
+function drawWeb(w, cx, cy, r, prog, alpha, rot) {
+  if (alpha <= .01) return;
+  const ang = i => rot + i * 2 * Math.PI / SPOKES + w.sj[i];
+  ctx.save(); ctx.lineCap = "round"; ctx.lineWidth = 1;
+  for (let k = 0; k < RINGS; k++) {
+    const f = (k + 1) / RINGS, a = clamp((prog - f * .6) / .4, 0, 1) * alpha;
+    if (a <= 0) continue;
+    ctx.strokeStyle = `rgba(190,248,255,${a * .85})`;
+    const pts = [];
+    for (let i = 0; i < SPOKES; i++) {
+      const rr = r * f * w.rj[k][i];
+      pts.push([cx + Math.cos(ang(i)) * rr, cy + Math.sin(ang(i)) * rr]);
+    }
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 0; i < SPOKES; i++) {
+      const q = pts[i], p = pts[(i + 1) % SPOKES];
+      const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+      ctx.quadraticCurveTo(cx + (mx - cx) * .86, cy + (my - cy) * .86, p[0], p[1]); // sagging thread
+    }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = `rgba(255,255,255,${alpha * .95})`; ctx.lineWidth = 1.6;
+  ctx.shadowBlur = 10; ctx.shadowColor = "#4df3ff";
+  const sp = Math.min(1, prog * 1.5);
+  ctx.beginPath();
+  for (let i = 0; i < SPOKES; i++) {
+    const l = r * w.sl[i] * sp;
+    ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ang(i)) * l, cy + Math.sin(ang(i)) * l);
+  }
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * .18);
+  g.addColorStop(0, `rgba(255,59,59,${alpha * .8})`); g.addColorStop(1, "rgba(255,59,59,0)");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r * .18, 0, 7); ctx.fill();
+  ctx.restore();
+}
+
+/* ---------- Shots ---------- */
+const webs = [];
+let hitUntil = 0;
+function spawn(ox, oy, tx, ty) {
+  webs.push({w: makeWeb(), ox, oy, tx, ty, t0: performance.now(), r: Math.min(W, H) * .34});
+  if (webs.length > 4) webs.shift();
+  statusEl.textContent = "WEB SHOT"; statusEl.className = "hit";
+  hitUntil = performance.now() + 700;
+  try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
+}
+function drawShot(s, now) {
+  const age = now - s.t0;
+  const fade = age < 2600 ? 1 : Math.max(0, 1 - (age - 2600) / 1000);
+  const th = Math.min(1, age / 200);
+  ctx.save(); ctx.lineCap = "round"; ctx.strokeStyle = `rgba(255,255,255,${fade})`; ctx.lineWidth = 2.2;
+  ctx.shadowBlur = 14; ctx.shadowColor = "#ff3b3b";
+  ctx.beginPath(); ctx.moveTo(s.ox, s.oy);
+  ctx.lineTo(s.ox + (s.tx - s.ox) * th, s.oy + (s.ty - s.oy) * th); ctx.stroke();
+  ctx.restore();
+  if (age > 200) drawWeb(s.w, s.tx, s.ty, s.r, Math.min(1, (age - 200) / 700), fade, 0);
+  return age < 3600;
+}
+cv.addEventListener("pointerdown", e => spawn(W / 2, H, e.clientX, e.clientY)); // tap fallback
+
+/* ---------- Hologram HUD ---------- */
+function hud(t) {
+  ctx.save();
+  ctx.strokeStyle = "rgba(77,243,255,.6)"; ctx.lineWidth = 2;
+  const o = 16, l = 26;
+  [[o, o, 1, 1], [W - o, o, -1, 1], [o, H - o, 1, -1], [W - o, H - o, -1, -1]].forEach(([x, y, sx, sy]) => {
+    ctx.beginPath(); ctx.moveTo(x, y + sy * l); ctx.lineTo(x, y); ctx.lineTo(x + sx * l, y); ctx.stroke();
+  });
+  const sy = (t * 90) % H, g = ctx.createLinearGradient(0, sy - 30, 0, sy);
+  g.addColorStop(0, "rgba(77,243,255,0)"); g.addColorStop(1, "rgba(77,243,255,.18)");
+  ctx.fillStyle = g; ctx.fillRect(0, sy - 30, W, 30);
+  ctx.restore();
+}
+
+/* ---------- Holographic projector table ---------- */
+const BLOB = [[0,0,.8,.45],[-.45,.1,.4,.3],[.5,-.2,.4,.28],[.2,.4,.35,.2],[-.3,-.4,.3,.2]];
+const dots = [];
+while (dots.length < 420) {
+  const x = rnd(-1, 1), z = rnd(-1, 1);
+  if (BLOB.some(([a, b, rx, rz]) => ((x - a) / rx) ** 2 + ((z - b) / rz) ** 2 < 1)) dots.push({x, z, h: rnd(0, .05), p: rnd(0, 6.3)});
+}
+const pillars = Array.from({length: 8}, () => { const d = dots[Math.floor(rnd(0, dots.length))]; return {x: d.x, z: d.z, h: rnd(.25, .6), p: rnd(0, 6.3)}; });
+const cards = [{x: -.75, y: .8, z: .1, t: "HEAT SIGNATURE", v: 880}, {x: .05, y: .95, z: -.25, t: "UPLINK", v: 412}, {x: .8, y: .75, z: .15, t: "SECTOR 07", v: 1940}];
+let hx = W / 2, hy = H * .66, hs = 1;
+const tgt = {x: W / 2, y: H * .66, s: 1};
+
+function holo(t) {
+  const f = Math.min(W, H * .75) * 1.3 * hs, T = 1.0, sT = Math.sin(T), cT = Math.cos(T), D = 3.2;
+  const cyw = Math.cos(t * .25), syw = Math.sin(t * .25);
+  const P = (x, y, z, yawOn = true) => {
+    const X = yawOn ? x * cyw - z * syw : x, Z = yawOn ? x * syw + z * cyw : z;
+    const yy = y * cT + Z * sT, zz = -y * sT + Z * cT + D, k = f / zz;
+    return {x: hx + X * k, y: hy - yy * k, k};
+  };
+  ctx.save(); ctx.lineJoin = "round";
+  // plane
+  const c = [P(-1, 0, -1), P(1, 0, -1), P(1, 0, 1), P(-1, 0, 1)];
+  ctx.beginPath(); c.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath();
+  ctx.fillStyle = "rgba(10,90,130,.28)"; ctx.fill();
+  ctx.strokeStyle = "rgba(77,243,255,.28)"; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = -4; i <= 4; i++) {
+    const g = i / 4; let a = P(g, 0, -1), b = P(g, 0, 1);
+    ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+    a = P(-1, 0, g); b = P(1, 0, g); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(120,250,255,.9)"; ctx.lineWidth = 1.6; ctx.shadowBlur = 10; ctx.shadowColor = "#4df3ff";
+  ctx.beginPath(); c.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); ctx.stroke();
+  ctx.shadowBlur = 0;
+  // glowing terrain dots
+  for (const d of dots) {
+    const p = P(d.x, d.h, d.z), s = Math.max(1.2, p.k * .012);
+    ctx.fillStyle = `rgba(150,250,255,${.3 + .5 * Math.sin(t * 2 + d.p) ** 2})`;
+    ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+  }
+  // projector rings + beams
+  ctx.shadowBlur = 8; ctx.shadowColor = "#4df3ff";
+  [[.32, 1], [.22, -1]].forEach(([r, dir], j) => {
+    ctx.strokeStyle = j ? "rgba(77,243,255,.5)" : "rgba(160,250,255,.85)"; ctx.lineWidth = 1.6;
+    ctx.setLineDash(j ? [5, 6] : []); ctx.lineDashOffset = -t * 20 * dir;
+    ctx.beginPath();
+    for (let i = 0; i <= 48; i++) { const a = i / 48 * 6.283, p = P(Math.cos(a) * r, 0, Math.sin(a) * r, false); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * 6.283 + t * .4, p0 = P(Math.cos(a) * .3, 0, Math.sin(a) * .3, false), p1 = P(Math.cos(a) * .3, .9, Math.sin(a) * .3, false);
+    const g = ctx.createLinearGradient(p0.x, p0.y, p1.x, p1.y);
+    g.addColorStop(0, "rgba(77,243,255,.55)"); g.addColorStop(1, "rgba(77,243,255,0)");
+    ctx.strokeStyle = g; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+  }
+  // data pillars
+  for (const q of pillars) {
+    const h = q.h * (.8 + .2 * Math.sin(t * 1.5 + q.p)), a = P(q.x, 0, q.z), b = P(q.x, h, q.z);
+    const g = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+    g.addColorStop(0, "#ff3b3b"); g.addColorStop(1, "#ffd24d");
+    ctx.strokeStyle = g; ctx.lineWidth = clamp(a.k * .02, 2, 5); ctx.shadowColor = "#ff3b3b"; ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+  // floating info cards
+  for (const cd of cards) {
+    const p = P(cd.x, cd.y, cd.z, false), w = p.k * .5, h = p.k * .3, x = p.x - w / 2, y = p.y - h / 2, fs = Math.max(7, w * .1);
+    ctx.fillStyle = "rgba(8,50,80,.5)"; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = "rgba(120,250,255,.85)"; ctx.lineWidth = 1; ctx.strokeRect(x, y, w, h);
+    ctx.fillStyle = "#ff3b3b"; ctx.fillRect(x, y, w, h * .28);
+    ctx.fillStyle = "#fff"; ctx.font = `bold ${fs}px "Courier New",monospace`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(cd.t, x + w * .06, y + h * .14);
+    ctx.fillStyle = "rgba(190,248,255,.9)"; ctx.fillText("LIVE SCAN", x + w * .06, y + h * .42);
+    const g = ctx.createRadialGradient(x + w * .3, y + h * .72, 0, x + w * .3, y + h * .72, h * .22);
+    g.addColorStop(0, "rgba(255,90,90,.9)"); g.addColorStop(1, "rgba(77,243,255,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x + w * .3, y + h * .72, h * .22, 0, 7); ctx.fill();
+    ctx.fillStyle = "#4df3ff"; ctx.fillText(String(Math.round(cd.v + 30 * Math.sin(t + cd.x * 5))), x + w * .62, y + h * .72);
+  }
+  ctx.restore();
 }
 
 /* ---------- Hand ---------- */
