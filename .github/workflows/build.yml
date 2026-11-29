@@ -28,6 +28,17 @@ jobs:
           if [ -z "$SETTINGS" ]; then echo "No settings.gradle in zip"; exit 1; fi
           cd "$(dirname "$SETTINGS")"
           sed -i 's/fun setMode(/@JvmName("applyMode") fun setMode(/' app/src/main/java/com/vision/assistant/ClapService.kt
+          # offline speech model for the "hey vision" wake word
+          curl -fL --retry 3 -o /tmp/model.zip https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip
+          unzip -q /tmp/model.zip -d /tmp/model
+          mkdir -p app/src/main/assets
+          mv /tmp/model/vosk-model-small-en-in-0.4 app/src/main/assets/model-en-in
+          date +%s > app/src/main/assets/model-en-in/uuid
+          # speaker model for voice matching
+          curl -fL --retry 3 -o /tmp/spk.zip https://alphacephei.com/vosk/models/vosk-model-spk-0.4.zip
+          unzip -q /tmp/spk.zip -d /tmp/spk
+          mv /tmp/spk/vosk-model-spk-0.4 app/src/main/assets/model-spk
+          date +%s > app/src/main/assets/model-spk/uuid
           gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
