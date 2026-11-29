@@ -15,6 +15,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Use my signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Secret KEYSTORE_B64 is missing"; exit 1; fi
+          mkdir -p "$HOME/.android"
+          echo "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
       - run: |
           unzip -q project.zip3.zip -d app-project
           SETTINGS=$(find app-project -name 'settings.gradle*' | head -n 1)
@@ -27,3 +34,4 @@ jobs:
           name: vision-apk
           path: app-project/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          
