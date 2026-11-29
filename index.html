@@ -26,7 +26,7 @@ header{position:fixed;top:0;left:0;right:0;text-align:center;padding:calc(env(sa
 .bar~b{margin-left:0;min-width:34px;text-align:right}
 video{position:fixed;right:0;bottom:0;width:120px;height:90px;opacity:.02;pointer-events:none}
 .hint{margin:10px auto 0;max-width:280px;font-size:11px;line-height:1.4;color:var(--muted);min-height:1.4em}
-@keyframes none{}
+.mode{margin-top:6px;font-size:11px;letter-spacing:.4em;padding-left:.4em;color:#ff9a8a;transition:opacity .25s}
 .glow{position:fixed;left:50%;top:50%;width:92vmin;height:92vmin;margin:-46vmin 0 0 -46vmin;border-radius:50%;background:radial-gradient(circle,rgba(255,70,70,.38) 0,rgba(255,70,70,0) 62%);opacity:0;pointer-events:none;mix-blend-mode:screen}
 #start{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 30px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:14px;letter-spacing:.12em;backdrop-filter:blur(10px);cursor:pointer}
 #start:focus-visible{outline:2px solid #fff;outline-offset:3px}
@@ -34,7 +34,7 @@ video{position:fixed;right:0;bottom:0;width:120px;height:90px;opacity:.02;pointe
 </head>
 <body>
 <div class="glow" id="glow"></div>
-<header><div class="title">VISION</div><div class="sub"><i></i><span id="sub">Starting</span></div><div class="hint" id="hint"></div></header>
+<header><div class="title">VISION</div><div class="sub"><i></i><span id="sub">Starting</span></div><div class="mode" id="mode">ORB</div><div class="hint" id="hint"></div></header>
 <button id="start">Start camera</button>
 <div class="hud">
   <div class="stats">
@@ -102,6 +102,57 @@ function resize() {
 }
 addEventListener("resize", resize); resize();
 
+/* ---------- Animation shapes ---------- */
+const MODES = ["ORB", "GALAXY", "HELIX", "CUBE", "WAVE", "RING"];
+const shapes = MODES.map(() => new Float32Array(N * 3));
+shapes[0].set(base);
+for (let i = 0; i < N; i++) {
+  const p = i * 3, u = Math.random(), v = Math.random(), a = u * Math.PI * 2;
+  // galaxy: three spiral arms, tilted toward the viewer
+  const gr = Math.pow(v, .7) * 1.5, ga = (i % 3) * Math.PI * 2 / 3 + gr * 3.2 + (Math.random() - .5) * .45;
+  const gz = Math.sin(ga) * gr, gy = (Math.random() - .5) * .16 * (1.6 - gr);
+  shapes[1].set([Math.cos(ga) * gr, gy * .5 - gz * .85, gy * .85 + gz * .5], p);
+  // helix: two strands with rungs
+  const h = u * 3 - 1.5, strand = i % 2 ? Math.PI : 0, ha = h * 4 + strand;
+  const across = i % 7 === 0 ? v * 2 - 1 : 1, j = () => (Math.random() - .5) * .07;
+  shapes[2].set([Math.cos(ha) * .6 * across + j(), h + j(), Math.sin(ha) * .6 * across + j()], p);
+  // cube: points on the six faces, denser on the edges
+  const c = [Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1], face = i % 3;
+  c[face] = Math.random() < .5 ? -1 : 1;
+  if (i % 4 === 0) c[(face + 1) % 3] = Math.random() < .5 ? -1 : 1;
+  shapes[3].set([c[0] * .82, c[1] * .82, c[2] * .82], p);
+  // wave: a flat sheet, its height is animated while drawing
+  shapes[4].set([u * 3 - 1.5, 0, v * 3 - 1.5], p);
+  // ring: a thick torus
+  const tb = v * Math.PI * 2, tr = .28 * Math.sqrt(Math.random());
+  shapes[5].set([(1.1 + tr * Math.cos(tb)) * Math.cos(a), (1.1 + tr * Math.cos(tb)) * Math.sin(a), tr * Math.sin(tb)], p);
+}
+const cur = new Float32Array(base);   // what is on screen now, morphs toward the chosen shape
+let mode = 0, ringShow = 1;
+try { mode = (parseInt(localStorage.getItem("visionMode"), 10) || 0) % MODES.length; } catch (e) {}
+if (mode < 0) mode = 0;
+function setMode(step) {
+  mode = (mode + step + MODES.length) % MODES.length;
+  setText($("mode"), MODES[mode]);
+  try { localStorage.setItem("visionMode", mode); } catch (e) {}
+}
+setMode(0);
+
+/* ---------- Hand swipe ---------- */
+let trail = [], lastSwipe = 0;
+function detectSwipe(point, now) {
+  trail.push({x: point.x, y: point.y, t: now});
+  trail = trail.filter(q => now - q.t <= 450);
+  if (trail.length < 3 || now - lastSwipe < 1200 || now - trail[0].t < 120) return;
+  const dx = point.x - trail[0].x, dy = point.y - trail[0].y;
+  let step = 0;
+  // up = next, down = previous
+  if (Math.abs(dy) > .2 && Math.abs(dy) > Math.abs(dx) * 1.4) step = dy < 0 ? 1 : -1;
+  // the front camera image is mirrored: your left is +x. Left = next, right = previous
+  else if (Math.abs(dx) > .28 && Math.abs(dx) > Math.abs(dy) * 1.4) step = dx > 0 ? 1 : -1;
+  if (step) { setMode(step); lastSwipe = now; trail = []; }
+}
+
 /* ---------- Gesture state ---------- */
 const S = {scale: 1, scatter: 0, rot: 0}, T = {scale: 1, scatter: 0, rot: 0};
 let hand = false;
@@ -117,8 +168,71 @@ function readHand(lm) {
 }
 let dragX = null;
 addEventListener("pointerdown", e => { if (e.target === renderer.domElement) dragX = e.clientX; });
-addEventListener("pointerup", () => dragX = null);
+let touchStart = null;
+addEventListener("pointerdown", e => { if (e.target === renderer.domElement) touchStart = {x: e.clientX, y: e.clientY}; });
+addEventListener("pointerup", e => {
+  dragX = null;
+  if (!touchStart) return;
+  const dx = e.clientX - touchStart.x, dy = e.clientY - touchStart.y;
+  touchStart = null;
+  if (Math.abs(dy) > 60 && Math.abs(dy) > Math.abs(dx) * 1.4) setMode(dy < 0 ? 1 : -1);
+});
+addEventListener("pointercancel", () => { dragX = null; touchStart = null; });
 addEventListener("pointermove", e => { if (dragX !== null) { T.rot += (e.clientX - dragX) * .01; dragX = e.clientX; } });
+
+/* ---------- Touch: particles move away from your finger, a tap sends a ripple ---------- */
+const finger = {x: 0, y: 0, down: false, power: 0, sx: 0, sy: 0, at: 0}, ripple = {x: 0, y: 0, at: -1e9};
+const ray = new THREE.Raycaster(), inverse = new THREE.Matrix4();
+const ndc = new THREE.Vector2(), origin = new THREE.Vector3(), dir = new THREE.Vector3();
+function moveFinger(e) { finger.x = e.clientX / innerWidth * 2 - 1; finger.y = 1 - e.clientY / innerHeight * 2; }
+addEventListener("pointerdown", e => {
+  if (e.target !== renderer.domElement || !e.isPrimary) return;
+  moveFinger(e); finger.down = true; finger.sx = e.clientX; finger.sy = e.clientY; finger.at = performance.now();
+});
+addEventListener("pointermove", e => { if (finger.down && e.isPrimary) moveFinger(e); });
+addEventListener("pointerup", e => {
+  if (!finger.down || !e.isPrimary) return;
+  finger.down = false;
+  if (performance.now() - finger.at < 300 && Math.hypot(e.clientX - finger.sx, e.clientY - finger.sy) < 12) {
+    ripple.x = finger.x; ripple.y = finger.y; ripple.at = performance.now();
+    if (navigator.vibrate) navigator.vibrate(15);
+  }
+});
+addEventListener("pointercancel", () => finger.down = false);
+
+/* Finds the line from the camera through a screen point, in the particles' own space. */
+function aim(x, y) {
+  ndc.set(x, y); ray.setFromCamera(ndc, camera);
+  origin.copy(ray.ray.origin).applyMatrix4(inverse);
+  dir.copy(ray.ray.direction).transformDirection(inverse);
+}
+/* Pushes particles away from that line. strength(distance) says how far. */
+function push(strength) {
+  for (let p = 0; p < N * 3; p += 3) {
+    const vx = pos[p] - origin.x, vy = pos[p + 1] - origin.y, vz = pos[p + 2] - origin.z;
+    const along = vx * dir.x + vy * dir.y + vz * dir.z;
+    const ax = vx - dir.x * along, ay = vy - dir.y * along, az = vz - dir.z * along;
+    const d = Math.sqrt(ax * ax + ay * ay + az * az) || .001;
+    const f = strength(d);
+    if (f > 0) { pos[p] += ax / d * f; pos[p + 1] += ay / d * f; pos[p + 2] += az / d * f; }
+  }
+}
+function applyTouch(now) {
+  finger.power = lerp(finger.power, finger.down ? 1 : 0, .14);
+  const age = (now - ripple.at) / 900;
+  if (finger.power < .01 && age >= 1) return;
+  group.updateMatrixWorld();
+  inverse.copy(group.matrixWorld).invert();
+  if (finger.power >= .01) {
+    aim(finger.x, finger.y);
+    push(d => d < .6 ? (1 - d / .6) ** 2 * .55 * finger.power : 0);
+  }
+  if (age < 1) {
+    aim(ripple.x, ripple.y);
+    const radius = age * 2.4;
+    push(d => Math.max(0, 1 - Math.abs(d - radius) / .25) * .3 * (1 - age));
+  }
+}
 
 /* ---------- Camera + tracking ---------- */
 let landmarker = null, lastVT = -1, lastFrameAt = 0, startedAt = 0, everHand = false, triedCpu = false, restarting = false;
@@ -185,7 +299,7 @@ function frame() {
     try {
       const res = landmarker.detectForVideo(video, performance.now());
       hand = !!(res.landmarks && res.landmarks.length);
-      if (hand) { everHand = true; readHand(res.landmarks[0]); } else { T.scatter = 0; T.scale = 1; }
+      if (hand) { everHand = true; readHand(res.landmarks[0]); detectSwipe(res.landmarks[0][9], performance.now()); } else { trail = []; T.scatter = 0; T.scale = 1; }
     } catch (e) { hand = false; }
   }
   const nowMs = performance.now(), noFeed = !!landmarker && nowMs - lastFrameAt > 2000;
@@ -198,15 +312,21 @@ function frame() {
 
   for (let i = 0, p = 0; i < N; i++, p += 3) {
     const k = S.scale * (1 + S.scatter * rnd[i] * 2.2) * (1 + .012 * Math.sin(t * 1.4) + amp * (.05 + .1 * Math.sin(t * 9 - rad[i] * 8))) + Math.sin(t * 2 + rnd[i] * 40) * .01;
-    pos[p] = base[p] * k; pos[p + 1] = base[p + 1] * k; pos[p + 2] = base[p + 2] * k;
+    const goal = shapes[mode];
+    const gy = mode === 4 ? .28 * Math.sin(goal[p] * 3 + t * 2.2) + .2 * Math.cos(goal[p + 2] * 3.5 + t * 1.6) : goal[p + 1];
+    cur[p] += (goal[p] - cur[p]) * .07; cur[p + 1] += (gy - cur[p + 1]) * .07; cur[p + 2] += (goal[p + 2] - cur[p + 2]) * .07;
+    pos[p] = cur[p] * k; pos[p + 1] = cur[p + 1] * k; pos[p + 2] = cur[p + 2] * k;
   }
+  applyTouch(performance.now());
   geo.attributes.position.needsUpdate = true;
   pMat.size = .022 * (1 + amp * .6);
   const gl = $("glow"); gl.style.opacity = Math.min(1, amp * 1.1).toFixed(2); gl.style.transform = `scale(${(1 + amp * .25).toFixed(3)})`;
+  ringShow = lerp(ringShow, mode === 0 ? 1 : 0, .08);   // orbit rings belong to the orb only
   for (const r of rings) {
+    r.comet.material.opacity = .95 * ringShow;
     r.line.scale.setScalar(S.scale * (1 + S.scatter * .25));
     r.line.rotation.z += r.speed * .002 * (1 + amp * 3);
-    r.line.material.opacity = .5 + amp * .4;
+    r.line.material.opacity = (.5 + amp * .4) * ringShow;
     r.ph += dt * r.speed * 1.4 * (1 + amp * 2.5);
     const a = r.ph;
     r.comet.position.set(Math.cos(a) * r.rx, Math.sin(a) * r.ry, 0);
@@ -214,7 +334,7 @@ function frame() {
   renderer.render(scene, camera);
 
   setText($("stHand"), landmarker ? (hand ? "Tracking" : (noFeed ? "No camera feed" : "Searching")) : "Standby");
-  setText($("hint"), noFeed ? "The camera is not sending video. Close other apps or tabs that use the camera." : (landmarker && !hand && nowMs - startedAt > 4000) ? "Hold your hand 30 to 50 cm from the front camera, palm facing it, in good light." : "");
+  setText($("hint"), noFeed ? "The camera is not sending video. Close other apps or tabs that use the camera." : (landmarker && !hand && nowMs - startedAt > 4000) ? "Hold your hand 30 to 50 cm from the front camera, palm facing it, in good light." : (hand && nowMs - lastSwipe > 6000) ? "Swipe your hand up or down to change the animation" : "");
   const pp = hand ? Math.round(clamp((T.scale - .35) / 1.35, 0, 1) * 100) : 0, sp = hand ? Math.round(clamp(T.scatter / 1.3, 0, 1) * 100) : 0;
   $("bPinch").style.width = pp + "%"; $("bSpread").style.width = sp + "%";
   setText($("vPinch"), pp + "%"); setText($("vSpread"), sp + "%");
