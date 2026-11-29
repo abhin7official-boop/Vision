@@ -16,24 +16,24 @@ header{position:fixed;top:0;left:0;right:0;text-align:center;padding:calc(env(sa
 .sub{margin-top:8px;font-size:10px;letter-spacing:.28em;text-transform:uppercase;color:var(--muted);display:inline-flex;align-items:center;gap:8px}
 .sub i{width:6px;height:6px;border-radius:50%;background:#555}
 .live .sub i{background:#4ade80;box-shadow:0 0 8px #4ade80}
-.hud{position:fixed;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;align-items:flex-end;justify-content:space-between;gap:12px;pointer-events:none}
-.stats{flex:1;max-width:240px;border:1px solid var(--line);background:rgba(255,255,255,.05);border-radius:16px;padding:4px 14px;backdrop-filter:blur(12px)}
+.hud{position:fixed;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;justify-content:center;pointer-events:none}
+.stats{width:100%;max-width:320px;border:1px solid var(--line);background:rgba(255,255,255,.05);border-radius:16px;padding:4px 14px;backdrop-filter:blur(12px)}
 .stat{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:11px;color:var(--muted);letter-spacing:.08em}
 .stat+.stat{border-top:1px solid var(--line)}
 .stat b{margin-left:auto;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
 .bar{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
 .bar div{height:100%;width:0;background:linear-gradient(90deg,#ff4d4d,#ff9a8a)}
 .bar~b{margin-left:0;min-width:34px;text-align:right}
-.preview{position:relative;width:92px;height:122px;border-radius:16px;overflow:hidden;border:1px solid var(--line);opacity:0;transition:opacity .4s;background:#000}
-.live .preview{opacity:1}
-.preview video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
-.preview span{position:absolute;left:8px;top:8px;font-size:9px;letter-spacing:.2em;padding:3px 6px;border-radius:6px;background:rgba(0,0,0,.55)}
-#start{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 30px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:14px;letter-spacing:.12em;backdrop-filter:blur(10px);cursor:pointer}
+video{position:fixed;width:2px;height:2px;opacity:0;pointer-events:none}
+@keyframes none{}
+.glow{position:fixed;left:50%;top:50%;width:92vmin;height:92vmin;margin:-46vmin 0 0 -46vmin;border-radius:50%;background:radial-gradient(circle,rgba(255,70,70,.38) 0,rgba(255,70,70,0) 62%);opacity:0;pointer-events:none;mix-blend-mode:screen}
+#start{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 30px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:14px;letter-spacing:.12em;backdrop-filter:blur(10px);cursor:pointer}
 #start:focus-visible{outline:2px solid #fff;outline-offset:3px}
 </style>
 </head>
 <body>
-<header><div class="title">VISION</div><div class="sub"><i></i><span id="sub">Standby</span></div></header>
+<div class="glow" id="glow"></div>
+<header><div class="title">VISION</div><div class="sub"><i></i><span id="sub">Starting</span></div></header>
 <button id="start">Start camera</button>
 <div class="hud">
   <div class="stats">
@@ -41,8 +41,8 @@ header{position:fixed;top:0;left:0;right:0;text-align:center;padding:calc(env(sa
     <div class="stat"><span>PINCH</span><div class="bar"><div id="bPinch"></div></div><b id="vPinch">0%</b></div>
     <div class="stat"><span>SPREAD</span><div class="bar"><div id="bSpread"></div></div><b id="vSpread">0%</b></div>
   </div>
-  <div class="preview"><video id="cam" playsinline muted></video><span>LIVE</span></div>
 </div>
+<video id="cam" playsinline muted></video>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script type="module">
@@ -60,7 +60,7 @@ document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, .1, 100), group = new THREE.Group();
 scene.add(group);
 
-const N = 6000, base = new Float32Array(N * 3), col = new Float32Array(N * 3), rnd = new Float32Array(N), pos = new Float32Array(N * 3);
+const N = 6000, rad = new Float32Array(N), base = new Float32Array(N * 3), col = new Float32Array(N * 3), rnd = new Float32Array(N), pos = new Float32Array(N * 3);
 const cA = new THREE.Color(0xff2d2d), cB = new THREE.Color(0xffb4a8), tmp = new THREE.Color();
 for (let i = 0; i < N; i++) {
   const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
@@ -68,12 +68,13 @@ for (let i = 0; i < N; i++) {
   base[i * 3] = r * Math.sin(ph) * Math.cos(th); base[i * 3 + 1] = r * Math.cos(ph); base[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
   tmp.copy(cA).lerp(cB, Math.pow(Math.random(), 3)); const b = .55 + Math.random() * .45;
   col.set([tmp.r * b, tmp.g * b, tmp.b * b], i * 3);
-  rnd[i] = Math.random();
+  rnd[i] = Math.random(); rad[i] = r;
 }
 const geo = new THREE.BufferGeometry();
 geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
 geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-group.add(new THREE.Points(geo, new THREE.PointsMaterial({size: .022, vertexColors: true, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false})));
+const pMat = new THREE.PointsMaterial({size: .022, vertexColors: true, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false});
+group.add(new THREE.Points(geo, pMat));
 
 // Orbit rings with a bright comet on each
 const rings = [];
@@ -121,7 +122,7 @@ addEventListener("pointermove", e => { if (dragX !== null) { T.rot += (e.clientX
 /* ---------- Camera + tracking ---------- */
 let landmarker = null, lastVT = -1;
 async function start() {
-  startBtn.disabled = true; startBtn.textContent = "Loading...";
+  startBtn.style.display = "none"; startBtn.disabled = true;
   try {
     const fs = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
     landmarker = await HandLandmarker.createFromOptions(fs, {
@@ -134,17 +135,26 @@ async function start() {
     document.body.classList.add("live");
     setText($("sub"), "Active");
   } catch (err) {
-    landmarker = null; startBtn.disabled = false; startBtn.textContent = "Start camera";
+    landmarker = null; startBtn.disabled = false; startBtn.textContent = "Retry camera"; startBtn.style.display = "block";
     setText($("sub"), "Camera unavailable");
   }
 }
 startBtn.addEventListener("click", start);
+start();   // starts by itself, no button needed
+
+/* ---------- Voice state from the app: idle | listening | speaking ---------- */
+let vstate = "idle", amp = 0, lastT = 0;
+window.setVisionState = s => { vstate = s; };
 
 /* ---------- Render loop ---------- */
 const clock = new THREE.Clock();
 function frame() {
   requestAnimationFrame(frame);
-  const t = clock.getElapsedTime();
+  const t = clock.getElapsedTime(), dt = Math.min(.05, t - lastT); lastT = t;
+  // speech-like rhythm while speaking, gentle breathing while listening
+  const target = vstate === "speaking" ? .25 + .75 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 2.9 + 1.3))
+    : vstate === "listening" ? .22 + .1 * Math.sin(t * 2) : 0;
+  amp = lerp(amp, target, .15);
   if (landmarker && video.readyState >= 2 && video.currentTime !== lastVT) {
     lastVT = video.currentTime;
     const res = landmarker.detectForVideo(video, performance.now());
@@ -155,14 +165,18 @@ function frame() {
   group.rotation.y = S.rot + t * .12; group.rotation.x = Math.sin(t * .25) * .25;
 
   for (let i = 0, p = 0; i < N; i++, p += 3) {
-    const k = S.scale * (1 + S.scatter * rnd[i] * 2.2) * (1 + .012 * Math.sin(t * 1.4)) + Math.sin(t * 2 + rnd[i] * 40) * .01;
+    const k = S.scale * (1 + S.scatter * rnd[i] * 2.2) * (1 + .012 * Math.sin(t * 1.4) + amp * (.05 + .1 * Math.sin(t * 9 - rad[i] * 8))) + Math.sin(t * 2 + rnd[i] * 40) * .01;
     pos[p] = base[p] * k; pos[p + 1] = base[p + 1] * k; pos[p + 2] = base[p + 2] * k;
   }
   geo.attributes.position.needsUpdate = true;
+  pMat.size = .022 * (1 + amp * .6);
+  const gl = $("glow"); gl.style.opacity = Math.min(1, amp * 1.1).toFixed(2); gl.style.transform = `scale(${(1 + amp * .25).toFixed(3)})`;
   for (const r of rings) {
     r.line.scale.setScalar(S.scale * (1 + S.scatter * .25));
-    r.line.rotation.z += r.speed * .002;
-    const a = t * r.speed * 1.4 + r.ph;
+    r.line.rotation.z += r.speed * .002 * (1 + amp * 3);
+    r.line.material.opacity = .5 + amp * .4;
+    r.ph += dt * r.speed * 1.4 * (1 + amp * 2.5);
+    const a = r.ph;
     r.comet.position.set(Math.cos(a) * r.rx, Math.sin(a) * r.ry, 0);
   }
   renderer.render(scene, camera);
@@ -171,7 +185,7 @@ function frame() {
   const pp = hand ? Math.round(clamp((T.scale - .35) / 1.35, 0, 1) * 100) : 0, sp = hand ? Math.round(clamp(T.scatter / 1.3, 0, 1) * 100) : 0;
   $("bPinch").style.width = pp + "%"; $("bSpread").style.width = sp + "%";
   setText($("vPinch"), pp + "%"); setText($("vSpread"), sp + "%");
-  if (landmarker) setText($("sub"), hand ? "Tracking" : "Active");
+  if (landmarker) setText($("sub"), vstate === "speaking" ? "Speaking" : vstate === "listening" ? "Listening" : hand ? "Tracking" : "Active");
 }
 frame();
 </script>
