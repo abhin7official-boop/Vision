@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vision Hologram</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#04100e;color:#dcfff5;font:12px monospace}
+video,canvas{position:fixed;inset:0;width:100%;height:100%}
+video{object-fit:cover;filter:brightness(.7)}
+canvas{touch-action:none;filter:drop-shadow(0 0 6px #28ffbe)}
+header{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 14px);text-align:center;letter-spacing:.25em;pointer-events:none;text-shadow:0 0 8px #28ffbe}
+#msg{margin:8px 16px 0;letter-spacing:.05em;line-height:1.5}
+nav{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;gap:8px}
+button{flex:1;padding:14px 4px;border-radius:12px;border:1px solid #28ffbe;background:rgba(4,30,24,.7);color:#dcfff5;font:inherit}
+button.on{background:#28ffbe;color:#03211a}
+#info{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 76px);text-align:center;line-height:1.5;font-size:13px;pointer-events:none;text-shadow:0 0 6px #000,0 0 8px #28ffbe}
+#clear{display:none}
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<header>VISION // HOLOGRAM<div id="msg">Starting camera</div></header>
+<div id="info"></div>
+<nav><button id="scan">SCAN</button><button id="clear">GAUNTLET</button><button id="wear">WEAR</button><button id="apart">TAKE APART</button><button id="flip">FLIP</button></nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+const $ = id => document.getElementById(id), video = $("cam");
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const msg = t => { if ($("msg").textContent !== t) $("msg").textContent = t; };
+
+/* ---------- Scene: 1 unit = 1 screen pixel, centre of screen is 0,0 ---------- */
+const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.insertBefore(renderer.domElement, video.nextSibling);
+const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -3000, 3000);
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.left = -innerWidth / 2; camera.right = innerWidth / 2; camera.top = innerHeight / 2; camera.bottom = -innerHeight / 2;
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize); resize();
+
+/* ---------- The gauntlet: every part is a tube between two hand joints ---------- */
+const mat = (o, c = 0x28ffbe) => new THREE.LineBasicMaterial({color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false});
+const bright = mat(1), faint = mat(.4), hot = mat(1, 0xeafff8);
+function loop(r, y, material, n = 16) {
+  const p = [];
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; p.push(V(Math.cos(a) * r, y, Math.sin(a) * r)); }
+  return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(p), material);
+}
+function tube(r0, r1, rings) {                 // unit length along +Y
+  const g = new THREE.Group(), n = 12, p = [];
+  for (let k = 0; k < rings; k++) { const t = k / (rings - 1); g.add(loop(r0 + (r1 - r0) * t, t, k === 0 || k === rings - 1 ? bright : faint, n)); }
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; p.push(V(Math.cos(a) * r0, 0, Math.sin(a) * r0), V(Math.cos(a) * r1, 1, Math.sin(a) * r1)); }
+  g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(p), faint));
+  return g;
+}
+// a, b = joint numbers (21 = elbow), r0, r1 = radius in palm lengths, flat = depth squash
+const parts = [];
+function part(a, b, r0, r1, flat, rings, from = 0, to = 1) {
+  const g = tube(r0, r1, rings); scene.add(g); parts.push({g, a, b, flat, from, to});
+}
+part(21, 0, .62, .66, .8, 4, 0, .3);
+part(21, 0, .66, .46, .8, 6, .34, .86);
+part(21, 0, .44, .42, .8, 3, .9, 1);
+part(0, 9, .45, .68, .4, 6, .05, .95);
+for (const f of [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]])
+  for (let s = 0; s < 3; s++) part(f[s], f[s + 1], .155 - s * .022, .135 - s * .022, .9, 3, .06, .94);
+
+const core = new THREE.Group();
+core.add(loop(.23, 0, hot, 40), loop(.17, 0, hot, 40), loop(.08, 0, hot, 24));
+scene.add(core);
+const orbits = [1.15, 1.3, .95].map(r => { const o = loop(r, 0, bright, 64); scene.add(o); return o; });
+
+/* ---------- Scanned object: a simple model built from the parts Gemini describes ---------- */
+const scanGroup = new THREE.Group(); scene.add(scanGroup);
+let scanned = null, selected = null, zoom = 1, pieceZoom = 1, busy = false, notice = "", noticeUntil = 0;
+let pinch = null, twoPinch = null;
+const num = (v, d, lo, hi) => Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d;
+const vec = (a, d, lo, hi) => [0, 1, 2].map(i => num(Array.isArray(a) ? a[i] : d, d, lo, hi));
+function say(t, ms = 5000) { notice = t; noticeUntil = performance.now() + ms; msg(t); }
+function geometry(shape, s) {                    // fits inside a box of size s
+  let g;
+  if (shape === "sphere") g = new THREE.SphereGeometry(.5, 14, 10);
+  else if (shape === "cylinder") g = new THREE.CylinderGeometry(.5, .5, 1, 18, 3);
+  else if (shape === "cone") g = new THREE.ConeGeometry(.5, 1, 18, 3);
+  else if (shape === "torus") g = new THREE.TorusGeometry(.38, .12, 8, 24);
+  else g = new THREE.BoxGeometry(1, 1, 1, 3, 3, 3);
+  if (shape === "torus") g.scale(s[0], s[1], s[2] * 4); else g.scale(s[0], s[1], s[2]);
+  return g;
+}
+function clearScan() {
+  for (const p of scanned || []) { scanGroup.remove(p.g); p.g.children.forEach(c => { c.geometry.dispose(); c.material.dispose(); }); }
+  scanned = null; selected = null; zoom = pieceZoom = 1; apart = false; toggle("apart", false);
+  $("info").textContent = ""; $("clear").style.display = "none"; $("wear").style.display = "";
+}
+function buildScan(data) {
+  const list = (data && Array.isArray(data.parts) ? data.parts : []).slice(0, 16);
+  if (!list.length) throw new Error("no parts");
+  clearScan();
+  scanned = list.map((q, i) => {
+    const size = vec(q.size, .4, .04, 2), home = V(...vec(q.pos, 0, -1.2, 1.2)), geo = geometry(String(q.shape), size);
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 1), mat(.9));
+    const fill = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color: 0x28ffbe, transparent: true, opacity: .1, blending: THREE.AdditiveBlending, depthWrite: false}));
+    const g = new THREE.Group(); g.add(edges, fill); g.position.copy(home);
+    const r = vec(q.rot, 0, -360, 360).map(a => a * Math.PI / 180); g.rotation.set(r[0], r[1], r[2]);
+    scanGroup.add(g);
+    // pieces at the centre still need a direction to fly apart in
+    const away = home.length() > .08 ? home.clone() : V(Math.cos(i * 2.4) * .4, Math.sin(i * 2.4) * .4, 0);
+    return {g, home, away, edges, fill, rz: r[2], ry: r[1], max: Math.max(...size),
+      name: String(q.name || "Part").slice(0, 40), info: String(q.info || "").slice(0, 160)};
+  });
+  model.pos.set(0, 0, 0); wear = false; toggle("wear", false);
+  $("clear").style.display = "block"; $("wear").style.display = "none";
+  say(String(data.name || "Object").slice(0, 40).toUpperCase() + ": " + scanned.length + " pieces. Tap a piece to zoom.", 8000);
+}
+window.onScanResult = text => {
+  busy = false;
+  try { buildScan(JSON.parse(String(text).replace(/^[^{]*/, "").replace(/[^}]*$/, ""))); }
+  catch (e) { say("Could not build a model. Try again with the object filling the view."); }
+};
+window.onScanError = text => { busy = false; say(String(text)); };
+function scan() {
+  if (busy) return;
+  if (!window.VisionHolo) { say("Scanning works only inside the Vision app"); return; }
+  if (!video.videoWidth) { say("The camera is not ready yet"); return; }
+  const k = Math.min(1, 768 / Math.max(video.videoWidth, video.videoHeight)), c = document.createElement("canvas");
+  c.width = video.videoWidth * k; c.height = video.videoHeight * k;
+  c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
+  busy = true; say("Scanning. Please wait", 60000);
+  window.VisionHolo.analyze(c.toDataURL("image/jpeg", .8).split(",")[1]);
+}
+const world = V();
+function tapAt(x, y) {                           // scene coordinates
+  if (!scanned) return;
+  let best = null, bestD = 1e9;
+  scanGroup.updateMatrixWorld(true);
+  for (const p of scanned) {
+    p.g.getWorldPosition(world);
+    const reach = Math.max(36, p.max * scanGroup.scale.x * p.g.scale.x * .6), d = Math.hypot(world.x - x, world.y - y);
+    if (d < reach && d / reach < bestD) { best = p; bestD = d / reach; }
+  }
+  selected = best === selected ? null : best; pieceZoom = 1;
+  $("info").textContent = selected ? selected.name.toUpperCase() + (selected.info ? ": " + selected.info : "") : "";
+}
+/* Pinch gestures for a scanned object. Quick pinch = pick a piece, hold = move, both hands = resize. */
+function scanHands() {
+  const pinched = seen.map(h => h[4].distanceTo(h[8]) < (h[0].distanceTo(h[9]) || 1) * (pinch || twoPinch ? .55 : .35));
+  const mid = h => h[4].clone().add(h[8]).multiplyScalar(.5), now = performance.now();
+  if (seen.length > 1 && pinched[0] && pinched[1]) {
+    const d = mid(seen[0]).distanceTo(mid(seen[1])) || 1;
+    if (!twoPinch) twoPinch = {d, zoom: selected ? pieceZoom : zoom};
+    const z = Math.min(3, Math.max(.4, twoPinch.zoom * d / twoPinch.d));
+    if (selected) pieceZoom = z; else zoom = z;
+    pinch = null; grabbing = false; spreadNow = 0; return;
+  }
+  if (twoPinch) { if (!pinched.some(Boolean)) twoPinch = null; return; }
+  spreadNow = seen.length > 1 && !pinched.some(Boolean) ? Math.min(1, Math.max(0, (Math.abs(seen[0][9].x - seen[1][9].x) / innerWidth - .35) * 2.2)) : 0;
+  if (seen.length && pinched[0]) {
+    const at = mid(seen[0]);
+    if (!pinch) pinch = {at: at.clone(), time: now, offset: model.pos.clone().sub(at), moved: false};
+    if (Math.hypot(at.x - pinch.at.x, at.y - pinch.at.y) > 35) pinch.moved = true;
+    if (pinch.moved && !selected) {
+      grabbing = true;
+      const goal = at.clone().add(pinch.offset); model.yaw += (goal.x - model.pos.x) * .008; model.pos.lerp(goal, .35); model.pos.z = 0;
+    }
+  } else {
+    if (pinch && seen.length && !pinch.moved && now - pinch.time < 600) tapAt(pinch.at.x, pinch.at.y);
+    pinch = null; grabbing = false;
+  }
+}
+function drawScan(t, unit) {
+  scanGroup.position.set(model.pos.x, model.pos.y, 0);
+  scanGroup.rotation.set(.3, selected ? scanGroup.rotation.y : model.yaw, 0);
+  scanGroup.scale.setScalar(unit * 1.2 * zoom);
+  const undo = scanGroup.quaternion.clone().invert();
+  for (const p of scanned) {
+    const chosen = p === selected;
+    const goal = chosen ? V(-model.pos.x, -model.pos.y, 0).applyQuaternion(undo).divideScalar(unit * 1.2 * zoom)
+      : p.home.clone().addScaledVector(p.away, explode * 1.1);
+    p.g.position.lerp(goal, .15);
+    const s = chosen ? Math.min(5, Math.max(1.2, 1.5 / p.max)) * pieceZoom / zoom : 1;
+    p.g.scale.setScalar(p.g.scale.x + (s - p.g.scale.x) * .15);
+    p.g.rotation.y = chosen ? p.g.rotation.y + .012 : p.ry;
+    p.edges.material.opacity = selected && !chosen ? .12 : .9;
+    p.fill.material.opacity = selected && !chosen ? .02 : chosen ? .2 : .1;
+  }
+}
+
+/* ---------- Rest pose (floating), in palm lengths, wrist at 0,0 ---------- */
+const REST = [[0,0],[-.45,.2],[-.8,.5],[-1.03,.8],[-1.18,1.05],[-.48,.97],[-.55,1.42],[-.6,1.76],[-.64,2.04],[0,1],[0,1.55],[0,1.95],[0,2.27],
+  [.36,.95],[.42,1.46],[.45,1.82],[.47,2.12],[.68,.86],[.8,1.22],[.87,1.5],[.92,1.74],[0,-2.2]].map(q => V(q[0], q[1], 0));
+const J = REST.map(() => V()), side = V(1, 0, 0);
+
+const model = {pos: V(0, 0, 0), yaw: .5, size: Math.min(innerWidth * .22, innerHeight * .12)};
+let wear = false, apart = false, front = true, spreadNow = 0, seen = [], grabbing = false, grabOffset = V(), touchAt = null;
+
+const toggle = (id, on) => $(id).classList.toggle("on", on);
+$("wear").onclick = () => { wear = !wear; toggle("wear", wear); };
+$("apart").onclick = () => { apart = !apart; toggle("apart", apart); selected = null; $("info").textContent = ""; };
+$("scan").onclick = scan;
+$("clear").onclick = () => { clearScan(); say("Gauntlet", 1500); };
+
+/* ---------- Touch: drag sideways to turn, up and down to move ---------- */
+let tapStart = null;
+renderer.domElement.addEventListener("pointerdown", e => { touchAt = {x: e.clientX, y: e.clientY}; tapStart = {x: e.clientX, y: e.clientY, time: performance.now()}; });
+addEventListener("pointermove", e => {
+  if (!touchAt) return;
+  model.yaw += (e.clientX - touchAt.x) * .012; model.pos.y -= e.clientY - touchAt.y;
+  touchAt = {x: e.clientX, y: e.clientY};
+});
+addEventListener("pointerup", e => {
+  touchAt = null;
+  if (tapStart && performance.now() - tapStart.time < 350 && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 12)
+    tapAt(e.clientX - innerWidth / 2, innerHeight / 2 - e.clientY);
+  tapStart = null;
+});
+addEventListener("pointercancel", () => touchAt = null);
+
+/* ---------- Camera and hand tracking ---------- */
+async function openCamera() {
+  if (video.srcObject) video.srcObject.getTracks().forEach(t => t.stop());
+  video.srcObject = await navigator.mediaDevices.getUserMedia({video: {facingMode: front ? "user" : "environment", width: {ideal: 640}, height: {ideal: 480}}, audio: false});
+  video.style.transform = front ? "scaleX(-1)" : "none";
+  await video.play();
+}
+$("flip").onclick = async () => { front = !front; seen = []; try { await openCamera(); } catch (e) { msg("Could not switch camera"); } };
+
+let landmarker = null, lastVT = -1;
+async function start() {
+  try { await openCamera(); }
+  catch (e) { msg("Camera blocked. Allow the camera for this page, then reload."); return; }
+  msg("Loading hand tracking");
+  try {
+    const {HandLandmarker, FilesetResolver} = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14");
+    const fs = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    const make = delegate => HandLandmarker.createFromOptions(fs, {
+      baseOptions: {modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate},
+      runningMode: "VIDEO", numHands: 2
+    });
+    try { landmarker = await make("GPU"); } catch (e) { landmarker = await make("CPU"); }
+  } catch (e) { msg("Hand tracking did not load. Check internet and reload. Touch still works."); }
+}
+
+/* Camera point (0..1) to screen pixels, matching the cropped, mirrored video. */
+function toScreen(p) {
+  const vw = video.videoWidth || 480, vh = video.videoHeight || 640, s = Math.max(innerWidth / vw, innerHeight / vh);
+  const x = (p.x - .5) * vw * s;
+  return V(front ? -x : x, -(p.y - .5) * vh * s, -p.z * vw * s);
+}
+
+function handleHands() {
+  if (scanned) { scanHands(); return; }
+  if (!seen.length) { grabbing = false; spreadNow = 0; return; }
+  const h = seen[0], palm = h[0].distanceTo(h[9]) || 1;
+  const pinching = h[4].distanceTo(h[8]) / palm < (grabbing ? .55 : .35);
+  const point = h[4].clone().add(h[8]).multiplyScalar(.5);
+  if (pinching && !wear) {
+    const centre = model.pos;
+    if (!grabbing && Math.hypot(point.x - centre.x, point.y - centre.y) < model.size * 2.4) { grabbing = true; grabOffset.copy(centre).sub(point); }
+    if (grabbing) { const goal = point.clone().add(grabOffset); model.yaw += (goal.x - model.pos.x) * .008; model.pos.lerp(goal, .35); model.pos.z = 0; }
+  } else grabbing = false;
+  // two hands: pull them apart to open the model
+  spreadNow = seen.length > 1 ? Math.min(1, Math.max(0, (Math.hypot(seen[0][9].x - seen[1][9].x, seen[0][9].y - seen[1][9].y) / innerWidth - .35) * 2.2)) : 0;
+}
+
+/* ---------- Render loop ---------- */
+const targets = REST.map(() => V()), Y = V(0, 1, 0), basis = new THREE.Matrix4();
+let explode = 0, first = true;
+function orient(object, axis, across) {       // local Y along axis, local X close to "across"
+  const y = axis.clone().normalize();
+  const x = across.clone().sub(y.clone().multiplyScalar(across.dot(y))).normalize();
+  const z = x.clone().cross(y);
+  basis.makeBasis(x, y, z); object.quaternion.setFromRotationMatrix(basis);
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const t = now / 1000;
+  if (landmarker && video.readyState >= 2 && video.currentTime !== lastVT) {
+    lastVT = video.currentTime;
+    try { seen = (landmarker.detectForVideo(video, now).landmarks || []).map(h => h.map(toScreen)); } catch (e) { seen = []; }
+    handleHands();
+  }
+  const showGauntlet = !scanned;
+  for (const p of parts) p.g.visible = showGauntlet;
+  core.visible = showGauntlet; orbits.forEach(o => o.visible = showGauntlet); scanGroup.visible = !showGauntlet;
+  const worn = wear && seen.length > 0, h = worn ? seen[0] : null;
+  let unit = model.size, acrossGoal;
+  if (worn) {
+    unit = Math.max(30, h[0].distanceTo(h[9]));
+    for (let i = 0; i < 21; i++) targets[i].copy(h[i]);
+    targets[21].copy(h[0]).sub(h[9]).multiplyScalar(2.2).add(h[0]);   // elbow is a guess: straight back from the palm
+    acrossGoal = h[17].clone().sub(h[5]);
+  } else {
+    if (!grabbing && !touchAt) model.yaw += .006;
+    const c = Math.cos(model.yaw), s = Math.sin(model.yaw), bob = Math.sin(t * 1.5) * 6;
+    for (let i = 0; i < 22; i++) {
+      const r = REST[i], x = r.x * unit, y = r.y * unit;
+      targets[i].set(model.pos.x + x * c, model.pos.y + y + bob, -x * s);
+    }
+    acrossGoal = V(c, 0, -s);
+  }
+  const k = first ? 1 : worn ? .55 : .2; first = false;
+  for (let i = 0; i < 22; i++) J[i].lerp(targets[i], k);
+  side.lerp(acrossGoal.normalize(), .35);
+  const size = J[0].distanceTo(J[9]) || 1, centre = J[0].clone().lerp(J[9], .3);
+
+  explode += ((apart ? 1 : spreadNow) - explode) * .1;
+  for (const p of parts) {
+    const axis = J[p.b].clone().sub(J[p.a]), len = axis.length() || 1;
+    const start = J[p.a].clone().addScaledVector(axis, p.from);
+    const mid = J[p.a].clone().addScaledVector(axis, (p.from + p.to) / 2);
+    p.g.position.copy(start).addScaledVector(mid.sub(centre), explode * .7);
+    orient(p.g, axis, side);
+    p.g.scale.set(size, len * (p.to - p.from), size * p.flat);
+  }
+  const normal = side.clone().cross(J[9].clone().sub(J[0])).normalize();
+  if (normal.z < 0) normal.negate();                 // keep the core facing the viewer
+  core.position.copy(J[0]).lerp(J[9], .55).addScaledVector(normal, size * (.35 + explode * 1.6));
+  orient(core, normal, side);
+  core.scale.setScalar(size * (1 + .08 * Math.sin(t * 4)));
+  orbits.forEach((o, i) => {
+    o.position.copy(J[21]).lerp(J[0], .45 + i * .22);
+    o.rotation.set(.35 + .25 * Math.sin(t * (1 + i * .3)), t * (i % 2 ? -1 : 1), .2 * Math.cos(t + i));
+    o.scale.setScalar(size * (1 + explode * .4));
+  });
+  if (scanned) drawScan(t, model.size);
+  renderer.render(scene, camera);
+
+  if (performance.now() < noticeUntil) msg(notice);
+  else if (scanned) msg(selected ? "Quick pinch or tap again to go back" : "Quick pinch or tap a piece to zoom it");
+  else if (landmarker) msg(wear ? (worn ? "Worn on your hand" : "Show your hand to wear it")
+    : grabbing ? "Holding. Open your fingers to let go"
+    : seen.length ? "Pinch on the model to grab it" : "Show your hand to the camera");
+}
+requestAnimationFrame(frame);
+start();
+</script>
+</body>
+</html>
