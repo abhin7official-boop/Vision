@@ -5,149 +5,632 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Vision Hologram</title>
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#04100e;color:#dcfff5;font:12px monospace}
-video,canvas{position:fixed;inset:0;width:100%;height:100%}
-video{object-fit:cover;filter:brightness(.7)}
-canvas{touch-action:none;filter:drop-shadow(0 0 6px #28ffbe)}
-header{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 14px);text-align:center;letter-spacing:.25em;pointer-events:none;text-shadow:0 0 8px #28ffbe}
-#msg{margin:8px 16px 0;letter-spacing:.05em;line-height:1.5}
-nav{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;gap:8px}
-button{flex:1;padding:14px 4px;border-radius:12px;border:1px solid #28ffbe;background:rgba(4,30,24,.7);color:#dcfff5;font:inherit}
-button.on{background:#28ffbe;color:#03211a}
-#info{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 76px);text-align:center;line-height:1.5;font-size:13px;pointer-events:none;text-shadow:0 0 6px #000,0 0 8px #28ffbe}
-#clear{display:none}
+:root{--c:#28ffbe}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#030a0c;color:#effffb;font:12px monospace}
+video,#gl,#fx{position:fixed;inset:0;width:100%;height:100%}
+video{object-fit:cover;filter:brightness(.5) saturate(.7)}
+#gl{touch-action:none;filter:drop-shadow(0 0 5px var(--c))}
+#fx{pointer-events:none}
+header{position:fixed;left:56px;right:56px;top:calc(env(safe-area-inset-top,0px) + 12px);text-align:center;letter-spacing:.25em;pointer-events:none;text-shadow:0 0 8px var(--c)}
+#msg{margin-top:8px;letter-spacing:.04em;line-height:1.5}
+#hand{margin-top:4px;font-size:10px;opacity:.75;letter-spacing:.04em}
+#side{position:fixed;left:10px;top:calc(env(safe-area-inset-top,0px) + 96px);display:flex;flex-direction:column;gap:8px}
+#bottom{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}
+#info{max-height:30vh;overflow:auto;margin:0 6px 8px;text-align:center;line-height:1.5;font-size:13px;text-shadow:0 0 4px #000,0 0 8px #000}
+nav{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+button{padding:12px 2px;border-radius:10px;border:1px solid var(--c);background:rgba(3,22,24,.72);color:#effffb;font:inherit;font-size:11px}
+button.on{background:var(--c);color:#02161a}
+#side button{padding:9px 12px;display:none}
+#labels div{position:fixed;transform:translate(-50%,-50%);padding:2px 6px;border-left:2px solid var(--c);background:rgba(2,14,16,.7);font-size:10px;white-space:nowrap;pointer-events:none}
+#panel{position:fixed;left:24px;right:24px;top:18%;max-height:60%;overflow:auto;display:none;padding:14px;border:1px solid var(--c);border-radius:14px;background:rgba(2,14,16,.94)}
+#panel h2{margin:0 0 10px;font-size:13px;letter-spacing:.2em}
+#panel .row{display:flex;gap:8px;margin-top:8px}
+#panel .row button:first-child{flex:1}
+#panel button{padding:12px}
+#sweep{position:fixed;left:0;right:0;height:3px;background:var(--c);box-shadow:0 0 24px 8px var(--c);display:none;pointer-events:none;animation:sweep 1.6s ease-in-out infinite alternate}
+@keyframes sweep{from{top:12%}to{top:80%}}
 </style>
 </head>
 <body>
 <video id="cam" playsinline muted autoplay></video>
-<header>VISION // HOLOGRAM<div id="msg">Starting camera</div></header>
-<div id="info"></div>
-<nav><button id="scan">SCAN</button><button id="clear">GAUNTLET</button><button id="wear">WEAR</button><button id="apart">TAKE APART</button><button id="flip">FLIP</button></nav>
+<canvas id="fx"></canvas>
+<div id="labels"></div>
+<div id="sweep"></div>
+<header>VISION // HOLOGRAM<div id="msg">Starting camera</div><div id="hand"></div></header>
+<div id="side"><button id="back">BACK</button><button id="quiz">QUIZ</button></div>
+<div id="bottom">
+  <div id="info"></div>
+  <nav>
+    <button id="scan">SCAN</button><button id="mic">MIC</button><button id="ask">ASK</button><button id="learn">LEARN</button><button id="saved">SAVED</button>
+    <button id="apart">APART</button><button id="wear">PALM</button><button id="save">SAVE</button><button id="colour">COLOUR</button><button id="flip">FLIP</button>
+  </nav>
+</div>
+<div id="panel"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script type="module">
 const $ = id => document.getElementById(id), video = $("cam");
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const msg = t => { if ($("msg").textContent !== t) $("msg").textContent = t; };
+let notice = "", noticeUntil = 0;
+function say(t, ms = 5000) { notice = t; noticeUntil = performance.now() + ms; msg(t); }
+const info = t => { $("info").textContent = t; };
+
+/* ---------- Sound effects ---------- */
+let audio = null;
+function beep(from, to = from, length = .12) {
+  try {
+    audio = audio || new AudioContext();
+    const o = audio.createOscillator(), g = audio.createGain(), now = audio.currentTime;
+    o.frequency.setValueAtTime(from, now); o.frequency.exponentialRampToValueAtTime(to, now + length);
+    g.gain.setValueAtTime(.08, now); g.gain.exponentialRampToValueAtTime(.001, now + length);
+    o.connect(g); g.connect(audio.destination); o.start(now); o.stop(now + length);
+  } catch (e) {}
+}
 
 /* ---------- Scene: 1 unit = 1 screen pixel, centre of screen is 0,0 ---------- */
 const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-document.body.insertBefore(renderer.domElement, video.nextSibling);
-const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -3000, 3000);
+renderer.domElement.id = "gl";
+document.body.insertBefore(renderer.domElement, $("fx"));
+const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -4000, 4000);
+const fx = $("fx").getContext("2d");
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
   camera.left = -innerWidth / 2; camera.right = innerWidth / 2; camera.top = innerHeight / 2; camera.bottom = -innerHeight / 2;
   camera.updateProjectionMatrix();
+  $("fx").width = innerWidth; $("fx").height = innerHeight;
 }
 addEventListener("resize", resize); resize();
 
-/* ---------- The gauntlet: every part is a tube between two hand joints ---------- */
-const mat = (o, c = 0x28ffbe) => new THREE.LineBasicMaterial({color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false});
-const bright = mat(1), faint = mat(.4), hot = mat(1, 0xeafff8);
-function loop(r, y, material, n = 16) {
+/* ---------- Colours and hologram materials ---------- */
+const THEMES = [["teal", 0x28ffbe], ["blue", 0x45b6ff], ["red", 0xff5560], ["gold", 0xffc24d]];
+const clockU = {value: 0}, tinted = new Set();
+let theme = 0;
+try { theme = (parseInt(localStorage.getItem("visionHoloColour"), 10) || 0) % THEMES.length; } catch (e) {}
+const VERT = `varying vec3 vN; varying float vY;
+void main(){
+  vN = normalize(normalMatrix * normal);
+  vec4 w = modelMatrix * vec4(position, 1.0); vY = w.y;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+// bright rim, soft light from the top left, fine scan lines, a travelling band and a slight flicker
+const FRAG = `uniform vec3 color; uniform float opacity; uniform float time;
+varying vec3 vN; varying float vY;
+void main(){
+  vec3 n = normalize(vN);
+  float rim = pow(1.0 - abs(n.z), 2.0);
+  float light = max(dot(n, normalize(vec3(-0.4, 0.6, 0.7))), 0.0);
+  float lines = 0.75 + 0.25 * sin(vY * 1.1 - time * 6.0);
+  float band = smoothstep(0.93, 1.0, sin(vY * 0.018 - time * 2.2));
+  float flicker = 0.95 + 0.05 * sin(time * 31.0) * sin(time * 7.0);
+  float a = (0.10 + 0.75 * rim + 0.22 * light + 0.35 * band) * lines * flicker * opacity;
+  gl_FragColor = vec4(mix(color, vec3(1.0), rim * 0.45 + band * 0.4), a);
+}`;
+function holo(opacity = 1) {
+  const m = new THREE.ShaderMaterial({uniforms: {color: {value: new THREE.Color(THEMES[theme][1])}, opacity: {value: opacity}, time: clockU},
+    vertexShader: VERT, fragmentShader: FRAG, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending});
+  tinted.add(m); return m;
+}
+function tint(material) { tinted.add(material); return material; }
+const line = o => tint(new THREE.LineBasicMaterial({color: THEMES[theme][1], transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false}));
+const dots = (o, size) => tint(new THREE.PointsMaterial({color: THEMES[theme][1], size, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false}));
+function setTheme(i) {
+  theme = (i + THEMES.length) % THEMES.length;
+  const c = THEMES[theme][1];
+  for (const m of tinted) (m.uniforms ? m.uniforms.color.value : m.color).setHex(c);
+  document.documentElement.style.setProperty("--c", "#" + c.toString(16).padStart(6, "0"));
+  try { localStorage.setItem("visionHoloColour", theme); } catch (e) {}
+}
+
+/* ---------- The Vision core: layered, animated hologram shown when no model is open ---------- */
+const bright = line(.9), faint = line(.3), hot = line(1);
+function loop(r, y, material, n = 20) {
   const p = [];
   for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; p.push(V(Math.cos(a) * r, y, Math.sin(a) * r)); }
   return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(p), material);
 }
-function tube(r0, r1, rings) {                 // unit length along +Y
-  const g = new THREE.Group(), n = 12, p = [];
-  for (let k = 0; k < rings; k++) { const t = k / (rings - 1); g.add(loop(r0 + (r1 - r0) * t, t, k === 0 || k === rings - 1 ? bright : faint, n)); }
-  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; p.push(V(Math.cos(a) * r0, 0, Math.sin(a) * r0), V(Math.cos(a) * r1, 1, Math.sin(a) * r1)); }
-  g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(p), faint));
+function ticks(r, long, count, material) {
+  const p = [];
+  for (let i = 0; i < count; i++) {
+    const a = i / count * Math.PI * 2, out = r + (i % 5 ? long : long * 2.2);
+    p.push(V(Math.cos(a) * r, 0, Math.sin(a) * r), V(Math.cos(a) * out, 0, Math.sin(a) * out));
+  }
+  return new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(p), material);
+}
+const core = new THREE.Group(); scene.add(core);
+const heartGeometry = new THREE.IcosahedronGeometry(.34, 1);
+const heart = new THREE.Group();
+heart.add(new THREE.Mesh(heartGeometry, holo(1)), new THREE.LineSegments(new THREE.EdgesGeometry(heartGeometry, 1), hot));
+const shellGeometry = new THREE.IcosahedronGeometry(.68, 1);
+const shell = new THREE.Group();
+shell.add(new THREE.LineSegments(new THREE.EdgesGeometry(shellGeometry, 1), bright), new THREE.Points(shellGeometry, dots(1, 5)),
+  new THREE.Mesh(shellGeometry, holo(.18)));
+const gyros = [[.92, 72], [1.08, 90], [1.24, 120]].map(([r, n]) => {
+  const g = new THREE.Group(), band = new THREE.Mesh(new THREE.TorusGeometry(r, .012, 8, 96), holo(1));
+  band.rotation.x = Math.PI / 2;
+  g.add(band, loop(r + .045, 0, faint, 96), ticks(r + .045, .035, n, faint), loop(r - .05, 0, faint, 96));
+  const marker = new THREE.Mesh(new THREE.SphereGeometry(.04, 12, 10), holo(1));
+  marker.position.x = r; g.add(marker);
   return g;
+});
+const cloud = new THREE.Points(new THREE.BufferGeometry().setFromPoints(Array.from({length: 700}, (_, i) => {
+  const y = 1 - 2 * (i + .5) / 700, r = Math.sqrt(1 - y * y), a = i * 2.39996;    // evenly spread on a sphere
+  return V(Math.cos(a) * r * 1.5, y * 1.5, Math.sin(a) * r * 1.5);
+})), dots(.55, 2));
+const dial = new THREE.Group(); dial.add(loop(1.62, 0, faint, 128), ticks(1.62, .05, 100, bright));
+core.add(heart, shell, cloud, dial, ...gyros);
+function drawCore(t, size, at, spread) {
+  core.position.copy(at);
+  core.scale.setScalar(size);
+  core.rotation.set(.28, model.yaw, 0);
+  const pulse = 1 + .07 * Math.sin(t * 3.2);
+  heart.scale.setScalar(pulse); heart.rotation.set(t * .5, t * .8, 0);
+  shell.scale.setScalar(1 + spread * .55); shell.rotation.set(-t * .18, -t * .3, t * .1);
+  gyros.forEach((g, i) => {
+    g.rotation.set(t * [.55, -.4, .3][i] + i, t * .15 * i, [.3, 1.2, 2.2][i] + Math.sin(t * .4 + i) * .3);
+    g.scale.setScalar(1 + spread * (.45 + i * .35));
+  });
+  cloud.rotation.y = t * .12; cloud.scale.setScalar(1 + spread * 1.1 + .02 * Math.sin(t * 2));
+  dial.rotation.set(0, -t * .22, 0); dial.scale.setScalar(1 + spread * .8);
 }
-// a, b = joint numbers (21 = elbow), r0, r1 = radius in palm lengths, flat = depth squash
-const parts = [];
-function part(a, b, r0, r1, flat, rings, from = 0, to = 1) {
-  const g = tube(r0, r1, rings); scene.add(g); parts.push({g, a, b, flat, from, to});
-}
-part(21, 0, .62, .66, .8, 4, 0, .3);
-part(21, 0, .66, .46, .8, 6, .34, .86);
-part(21, 0, .44, .42, .8, 3, .9, 1);
-part(0, 9, .45, .68, .4, 6, .05, .95);
-for (const f of [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]])
-  for (let s = 0; s < 3; s++) part(f[s], f[s + 1], .155 - s * .022, .135 - s * .022, .9, 3, .06, .94);
 
-const core = new THREE.Group();
-core.add(loop(.23, 0, hot, 40), loop(.17, 0, hot, 40), loop(.08, 0, hot, 24));
-scene.add(core);
-const orbits = [1.15, 1.3, .95].map(r => { const o = loop(r, 0, bright, 64); scene.add(o); return o; });
+/* ---------- Projector base, light beam and rising dust ---------- */
+const base = new THREE.Group(); scene.add(base);
+for (const [r, m] of [[1.5, bright], [1.25, faint], [.9, bright], [.45, faint]]) base.add(loop(r, 0, m, 64));
+const tickPoints = [];
+for (let i = 0; i < 60; i++) { const a = i / 60 * Math.PI * 2; tickPoints.push(V(Math.cos(a) * 1.38, 0, Math.sin(a) * 1.38), V(Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5)); }
+base.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(tickPoints), bright));
+const beamGeometry = new THREE.CylinderGeometry(1.5, .9, 1.4, 40, 1, true); beamGeometry.translate(0, .7, 0);
+base.add(new THREE.Mesh(beamGeometry, holo(.13)));
+const dustStart = Array.from({length: 160}, () => { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * 1.4; return V(Math.cos(a) * r, Math.random() * 3, Math.sin(a) * r); });
+const dustGeometry = new THREE.BufferGeometry().setFromPoints(dustStart);
+const dust = new THREE.Points(dustGeometry, dots(.7, 2.5)); base.add(dust);
 
-/* ---------- Scanned object: a simple model built from the parts Gemini describes ---------- */
-const scanGroup = new THREE.Group(); scene.add(scanGroup);
-let scanned = null, selected = null, zoom = 1, pieceZoom = 1, busy = false, notice = "", noticeUntil = 0;
-let pinch = null, twoPinch = null;
+/* ---------- Models made of named pieces: scanned or built in ---------- */
+const modelGroup = new THREE.Group(); scene.add(modelGroup);
+let pieces = null, modelData = null, selected = null, zoom = 1, pieceZoom = 1, learning = false;
 const num = (v, d, lo, hi) => Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d;
 const vec = (a, d, lo, hi) => [0, 1, 2].map(i => num(Array.isArray(a) ? a[i] : d, d, lo, hi));
-function say(t, ms = 5000) { notice = t; noticeUntil = performance.now() + ms; msg(t); }
 function geometry(shape, s) {                    // fits inside a box of size s
   let g;
-  if (shape === "sphere") g = new THREE.SphereGeometry(.5, 14, 10);
-  else if (shape === "cylinder") g = new THREE.CylinderGeometry(.5, .5, 1, 18, 3);
-  else if (shape === "cone") g = new THREE.ConeGeometry(.5, 1, 18, 3);
-  else if (shape === "torus") g = new THREE.TorusGeometry(.38, .12, 8, 24);
-  else g = new THREE.BoxGeometry(1, 1, 1, 3, 3, 3);
-  if (shape === "torus") g.scale(s[0], s[1], s[2] * 4); else g.scale(s[0], s[1], s[2]);
+  if (shape === "sphere") g = new THREE.SphereGeometry(.5, 32, 22);
+  else if (shape === "dome") g = new THREE.SphereGeometry(.5, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2);
+  else if (shape === "cylinder") g = new THREE.CylinderGeometry(.5, .5, 1, 32, 1);
+  else if (shape === "tube") g = new THREE.CylinderGeometry(.5, .5, 1, 32, 1, true);
+  else if (shape === "cone") g = new THREE.ConeGeometry(.5, 1, 32, 1);
+  else if (shape === "torus") g = new THREE.TorusGeometry(.38, .12, 14, 40);
+  else g = new THREE.BoxGeometry(1, 1, 1);
+  if (shape === "torus") g.scale(s[0], s[1], s[2] * 4);
+  else if (shape === "dome") g.scale(s[0], s[1] * 2, s[2]);
+  else g.scale(s[0], s[1], s[2]);
+  if (shape === "dome") g.translate(0, -s[1] / 2, 0);
   return g;
 }
-function clearScan() {
-  for (const p of scanned || []) { scanGroup.remove(p.g); p.g.children.forEach(c => { c.geometry.dispose(); c.material.dispose(); }); }
-  scanned = null; selected = null; zoom = pieceZoom = 1; apart = false; toggle("apart", false);
-  $("info").textContent = ""; $("clear").style.display = "none"; $("wear").style.display = "";
+function clearLabels() { $("labels").textContent = ""; }
+function clearModel() {
+  for (const p of pieces || []) {
+    modelGroup.remove(p.g);
+    p.g.children.forEach(c => { c.geometry.dispose(); tinted.delete(c.material); c.material.dispose(); });
+  }
+  pieces = modelData = selected = held = null; zoom = pieceZoom = 1; apart = false; learning = false; quiz = null;
+  toggle("apart", false); clearLabels(); info("");
+  $("back").style.display = "none"; $("quiz").style.display = "none";
 }
-function buildScan(data) {
-  const list = (data && Array.isArray(data.parts) ? data.parts : []).slice(0, 16);
+function build(data, isLearning = false) {
+  const list = (data && Array.isArray(data.parts) ? data.parts : []).slice(0, 30);
   if (!list.length) throw new Error("no parts");
-  clearScan();
-  scanned = list.map((q, i) => {
-    const size = vec(q.size, .4, .04, 2), home = V(...vec(q.pos, 0, -1.2, 1.2)), geo = geometry(String(q.shape), size);
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 1), mat(.9));
-    const fill = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color: 0x28ffbe, transparent: true, opacity: .1, blending: THREE.AdditiveBlending, depthWrite: false}));
-    const g = new THREE.Group(); g.add(edges, fill); g.position.copy(home);
+  clearModel();
+  modelData = data; learning = isLearning;
+  pieces = list.map((q, i) => {
+    const size = vec(q.size, .4, .03, 2.2), home = V(...vec(q.pos, 0, -1.2, 1.2)), geo = geometry(String(q.shape), size);
+    const skin = new THREE.Mesh(geo, holo(.8));
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), line(.9));
+    const sparkle = new THREE.Points(geo.clone(), dots(.5, 1.6));
+    const g = new THREE.Group(); g.add(skin, edges, sparkle);
+    const away = Array.isArray(q.out) ? V(...vec(q.out, 0, -1.5, 1.5)) : home.length() > .08 ? home.clone() : V(Math.cos(i * 2.4) * .4, Math.sin(i * 2.4) * .4, 0);
+    g.position.copy(away).multiplyScalar(3);     // pieces fly in and assemble
     const r = vec(q.rot, 0, -360, 360).map(a => a * Math.PI / 180); g.rotation.set(r[0], r[1], r[2]);
-    scanGroup.add(g);
-    // pieces at the centre still need a direction to fly apart in
-    const away = home.length() > .08 ? home.clone() : V(Math.cos(i * 2.4) * .4, Math.sin(i * 2.4) * .4, 0);
-    return {g, home, away, edges, fill, rz: r[2], ry: r[1], max: Math.max(...size),
-      name: String(q.name || "Part").slice(0, 40), info: String(q.info || "").slice(0, 160)};
+    modelGroup.add(g);
+    const label = document.createElement("div");
+    label.textContent = String(q.name || "Part").slice(0, 40); label.style.display = "none";
+    $("labels").appendChild(label);
+    return {g, home, away, skin, edges, sparkle, label, ry: r[1], rz: r[2], max: Math.max(...size),
+      name: label.textContent, info: String(q.info || "").slice(0, 200)};
   });
   model.pos.set(0, 0, 0); wear = false; toggle("wear", false);
-  $("clear").style.display = "block"; $("wear").style.display = "none";
-  say(String(data.name || "Object").slice(0, 40).toUpperCase() + ": " + scanned.length + " pieces. Tap a piece to zoom.", 8000);
+  $("back").style.display = "block"; $("quiz").style.display = isLearning ? "block" : "none";
+  beep(220, 880, .5);
+  say(String(data.name || "Object").slice(0, 40).toUpperCase() + ": " + pieces.length + " pieces", 5000);
 }
-window.onScanResult = text => {
-  busy = false;
-  try { buildScan(JSON.parse(String(text).replace(/^[^{]*/, "").replace(/[^}]*$/, ""))); }
-  catch (e) { say("Could not build a model. Try again with the object filling the view."); }
-};
-window.onScanError = text => { busy = false; say(String(text)); };
-function scan() {
-  if (busy) return;
-  if (!window.VisionHolo) { say("Scanning works only inside the Vision app"); return; }
-  if (!video.videoWidth) { say("The camera is not ready yet"); return; }
-  const k = Math.min(1, 768 / Math.max(video.videoWidth, video.videoHeight)), c = document.createElement("canvas");
-  c.width = video.videoWidth * k; c.height = video.videoHeight * k;
-  c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
-  busy = true; say("Scanning. Please wait", 60000);
-  window.VisionHolo.analyze(c.toDataURL("image/jpeg", .8).split(",")[1]);
+function choose(p) {
+  selected = p; pieceZoom = 1;
+  info(p ? p.name.toUpperCase() + (p.info ? ": " + p.info : "") : "");
+  beep(p ? 600 : 400, p ? 1100 : 250);
 }
 const world = V();
-function tapAt(x, y) {                           // scene coordinates
-  if (!scanned) return;
-  let best = null, bestD = 1e9;
-  scanGroup.updateMatrixWorld(true);
-  for (const p of scanned) {
+function pick(x, y) {                            // the piece at these scene coordinates
+  if (!pieces) return null;
+  let best = null, bestScore = 1e9;
+  modelGroup.updateMatrixWorld(true);
+  for (const p of pieces) {
     p.g.getWorldPosition(world);
-    const reach = Math.max(36, p.max * scanGroup.scale.x * p.g.scale.x * .6), d = Math.hypot(world.x - x, world.y - y);
-    if (d < reach && d / reach < bestD) { best = p; bestD = d / reach; }
+    const reach = Math.max(34, p.max * modelGroup.scale.x * p.g.scale.x * .6), d = Math.hypot(world.x - x, world.y - y);
+    if (d < reach && d / reach < bestScore) { best = p; bestScore = d / reach; }
   }
-  selected = best === selected ? null : best; pieceZoom = 1;
-  $("info").textContent = selected ? selected.name.toUpperCase() + (selected.info ? ": " + selected.info : "") : "";
+  return best;
 }
-/* Pinch gestures for a scanned object. Quick pinch = pick a piece, hold = move, both hands = resize. */
-function scanHands() {
-  const pinched = seen.map(h => h[4].distanceTo(h[8]) < (h[0].distanceTo(h[9]) || 1) * (pinch || twoPinch ? .55 : .35));
+function tapAt(x, y) {
+  if (!pieces) return;
+  const best = pick(x, y);
+  if (quiz) { answerQuiz(best); return; }
+  if (best || selected) choose(best === selected ? null : best);
+}
+
+/* ---------- Quiz: tap the piece that is asked for ---------- */
+let quiz = null;
+function nextQuestion() {
+  if (!quiz.left.length) { say("Quiz finished", 4000); info("You scored " + quiz.score + " out of " + quiz.total); quiz = null; return; }
+  quiz.want = quiz.left.pop();
+  info("Tap this piece: " + quiz.want.name.toUpperCase() + (quiz.note ? "  (" + quiz.note + ")" : ""));
+}
+function startQuiz() {
+  if (!pieces || !learning) { say("Open a model from LEARN first"); return; }
+  selected = null; apart = true; toggle("apart", true);
+  const names = new Map(pieces.map(p => [p.name, p]));
+  const left = [...names.values()].sort(() => Math.random() - .5).slice(0, 5);
+  quiz = {left, score: 0, total: left.length, want: null, note: ""};
+  nextQuestion();
+}
+function answerQuiz(p) {
+  if (!p) return;
+  const right = p.name === quiz.want.name;
+  if (right) quiz.score++;
+  quiz.note = right ? "last one correct" : "last one was " + p.name;
+  beep(right ? 700 : 300, right ? 1400 : 150, .25);
+  nextQuestion();
+}
+
+/* ---------- Built-in lessons (simplified, not to scale) ---------- */
+const piece = (name, shape, pos, size, text, rot = [0, 0, 0]) => ({name, shape, pos, size, rot, info: text});
+const planets = [["Mercury", .09, "Smallest planet and closest to the Sun."], ["Venus", .14, "The hottest planet, wrapped in thick clouds."],
+  ["Earth", .15, "Our home, with liquid water on its surface."], ["Mars", .11, "The red planet, coloured by iron oxide."],
+  ["Jupiter", .34, "The largest planet, a gas giant."], ["Saturn", .29, "A gas giant famous for its wide rings."],
+  ["Uranus", .21, "An ice giant tipped on its side."], ["Neptune", .2, "The farthest planet, with very strong winds."]];
+const LESSONS = {
+  "Heart": {name: "Heart", parts: [
+    piece("Left ventricle", "sphere", [.24, -.28, 0], [.6, .85, .55], "Pumps oxygen-rich blood to the whole body.", [0, 0, 20]),
+    piece("Right ventricle", "sphere", [-.24, -.24, .08], [.55, .72, .5], "Pumps blood to the lungs.", [0, 0, -15]),
+    piece("Left atrium", "sphere", [.3, .24, -.14], [.44, .36, .4], "Receives blood returning from the lungs."),
+    piece("Right atrium", "sphere", [-.36, .22, 0], [.42, .42, .4], "Receives blood returning from the body."),
+    piece("Aorta", "torus", [.04, .52, -.04], [.52, .5, .18], "The main artery that carries blood to the body."),
+    piece("Pulmonary artery", "cylinder", [-.05, .45, .2], [.17, .52, .17], "Carries blood from the heart to the lungs.", [0, 0, -35]),
+    piece("Superior vena cava", "cylinder", [-.42, .65, 0], [.17, .52, .17], "Brings blood from the upper body."),
+    piece("Inferior vena cava", "cylinder", [-.45, -.2, -.2], [.18, .55, .18], "Brings blood from the lower body.")]},
+  "Solar system": {name: "Solar system", parts: [piece("Sun", "sphere", [-1.05, 0, 0], [.5, .5, .5], "The star at the centre, holding the planets with gravity.")]
+    .concat(planets.map(([n, s, t], i) => piece(n, "sphere", [[-.72, -.54, -.34, -.15, .15, .55, .88, 1.13][i], Math.sin(i * 1.9) * .32, 0], [s, s, s], t)))
+    .concat([piece("Saturn", "torus", [.55, Math.sin(5 * 1.9) * .32, 0], [.5, .5, .04], "A gas giant famous for its wide rings.", [70, 0, 0])])},
+  "Laptop": {name: "Laptop", tilt: .62, parts: [
+    {...piece("Bottom cover", "box", [0, -0.45, 0], [2, 0.04, 1.35], "The lower shell that protects the inside.", [0, 0, 0]), out: [0, -0.65, 0]},
+    {...piece("Battery", "box", [0, -0.38, 0.38], [1.5, 0.09, 0.45], "Stores power so the laptop runs unplugged.", [0, 0, 0]), out: [0, -0.2, 0.55]},
+    {...piece("Motherboard", "box", [0, -0.39, -0.2], [1.8, 0.035, 0.62], "The main board that connects all the parts.", [0, 0, 0]), out: [0, 0, 0]},
+    {...piece("CPU", "box", [-0.12, -0.34, -0.2], [0.22, 0.05, 0.22], "The processor, which runs your programs.", [0, 0, 0]), out: [0, 0.45, 0]},
+    {...piece("Graphics chip", "box", [0.24, -0.34, -0.2], [0.19, 0.05, 0.19], "Draws images and video.", [0, 0, 0]), out: [0.15, 0.42, 0.25]},
+    {...piece("Heat pipe", "cylinder", [-0.28, -0.29, -0.2], [0.05, 0.9, 0.05], "Carries heat from the chips to the fan.", [0, 0, 90]), out: [-0.1, 0.72, 0]},
+    {...piece("Cooling fan", "cylinder", [-0.72, -0.34, -0.32], [0.36, 0.09, 0.36], "Blows hot air out of the laptop.", [0, 0, 0]), out: [-0.55, 0.45, 0]},
+    {...piece("Heat sink", "box", [-0.72, -0.34, -0.58], [0.42, 0.08, 0.08], "Metal fins that release heat into the air.", [0, 0, 0]), out: [-0.4, 0.4, -0.4]},
+    {...piece("RAM stick 1", "box", [0.55, -0.33, -0.36], [0.42, 0.03, 0.11], "Fast memory for programs that are open.", [0, 0, 0]), out: [0.45, 0.55, -0.2]},
+    {...piece("RAM stick 2", "box", [0.55, -0.33, -0.19], [0.42, 0.03, 0.11], "More memory lets you run more at once.", [0, 0, 0]), out: [0.5, 0.38, 0]},
+    {...piece("SSD", "box", [0.55, -0.33, 0.01], [0.48, 0.03, 0.12], "Keeps your files and operating system.", [0, 0, 0]), out: [0.55, 0.22, 0.25]},
+    {...piece("Wi-Fi card", "box", [-0.72, -0.34, 0.02], [0.18, 0.03, 0.17], "Connects to wireless networks and often Bluetooth.", [0, 0, 0]), out: [-0.6, 0.25, 0.2]},
+    {...piece("Clock battery", "cylinder", [-0.44, -0.34, 0.02], [0.11, 0.04, 0.11], "Keeps the clock running when powered off.", [0, 0, 0]), out: [-0.3, 0.25, 0.4]},
+    {...piece("Left speaker", "box", [-0.88, -0.38, 0.4], [0.16, 0.09, 0.35], "Plays sound.", [0, 0, 0]), out: [-0.55, -0.1, 0.3]},
+    {...piece("Right speaker", "box", [0.88, -0.38, 0.4], [0.16, 0.09, 0.35], "Plays sound.", [0, 0, 0]), out: [0.55, -0.1, 0.3]},
+    {...piece("Charging port", "box", [-0.99, -0.37, -0.45], [0.08, 0.07, 0.12], "Where the charger plugs in.", [0, 0, 0]), out: [-0.6, 0, -0.2]},
+    {...piece("USB ports", "box", [0.99, -0.37, -0.3], [0.08, 0.07, 0.3], "Connect drives, mice and other devices.", [0, 0, 0]), out: [0.6, 0, 0]},
+    {...piece("Keyboard", "box", [0, -0.26, -0.17], [1.8, 0.04, 0.65], "Used for typing.", [0, 0, 0]), out: [0, 1.15, 0]},
+    {...piece("Touchpad", "box", [0, -0.26, 0.4], [0.65, 0.02, 0.38], "Moves the pointer with your finger.", [0, 0, 0]), out: [0, 0.85, 0.55]},
+    {...piece("Left hinge", "cylinder", [-0.65, -0.27, -0.67], [0.08, 0.28, 0.08], "Lets the screen open and close.", [0, 0, 90]), out: [-0.5, 0.2, -0.45]},
+    {...piece("Right hinge", "cylinder", [0.65, -0.27, -0.67], [0.08, 0.28, 0.08], "Lets the screen open and close.", [0, 0, 90]), out: [0.5, 0.2, -0.45]},
+    {...piece("Screen back cover", "box", [0, 0.42, -0.77], [2, 1.3, 0.035], "The outer lid behind the display.", [0, 0, 0]), out: [0, 0.35, -0.85]},
+    {...piece("Display panel", "box", [0, 0.42, -0.69], [1.85, 1.18, 0.025], "Shows the picture.", [0, 0, 0]), out: [0, 0.35, -0.3]},
+    {...piece("Webcam", "sphere", [0, 1.04, -0.67], [0.07, 0.07, 0.07], "The small camera for video calls.", [0, 0, 0]), out: [0, 0.7, 0]}]},
+  "Computer": {name: "Computer", parts: [
+    piece("Case", "box", [0, 0, -.32], [1.25, 1.75, .08], "The frame that holds and protects the parts."),
+    piece("Motherboard", "box", [-.05, .15, -.2], [1.05, 1.25, .05], "The main board that connects every part."),
+    piece("CPU", "box", [-.1, .45, -.12], [.28, .28, .08], "The processor, which carries out instructions."),
+    piece("CPU cooler", "cylinder", [-.1, .45, .12], [.4, .28, .4], "Moves heat away from the processor.", [90, 0, 0]),
+    piece("RAM", "box", [.3, .45, -.08], [.09, .55, .18], "Fast temporary memory for running programs."),
+    piece("Graphics card", "box", [-.05, -.12, .02], [.95, .17, .4], "Draws images and video for the screen."),
+    piece("SSD", "box", [.25, -.38, -.13], [.42, .12, .05], "Stores your files, even with power off."),
+    piece("Power supply", "box", [-.3, -.65, -.05], [.55, .36, .45], "Converts wall power for the parts."),
+    piece("Fan", "torus", [.42, -.63, .05], [.42, .42, .12], "Keeps air moving to cool the inside.")]}
+};
+
+/* ---------- Panels: lessons and saved scans ---------- */
+const panel = $("panel");
+function showPanel(title, rows) {
+  panel.textContent = "";
+  const h = document.createElement("h2"); h.textContent = title; panel.appendChild(h);
+  for (const [text, run, remove] of rows.concat([["Close", () => {}]])) {
+    const row = document.createElement("div"); row.className = "row";
+    const b = document.createElement("button"); b.textContent = text; b.onclick = () => { panel.style.display = "none"; run(); }; row.appendChild(b);
+    if (remove) { const x = document.createElement("button"); x.textContent = "Delete"; x.onclick = remove; row.appendChild(x); }
+    panel.appendChild(row);
+  }
+  panel.style.display = "block";
+}
+function openLesson(name) { build(LESSONS[name], true); say(name + ": tap a piece, or press QUIZ", 6000); }
+function saves() {
+  try { const a = JSON.parse(localStorage.getItem("visionHoloSaves") || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+function store(list) { try { localStorage.setItem("visionHoloSaves", JSON.stringify(list)); return true; } catch (e) { return false; } }
+function saveModel() {
+  if (!modelData || learning) { say("Scan an object first, then press SAVE"); return; }
+  const name = String(modelData.name || "Object").slice(0, 40);
+  const list = saves().filter(s => s.name !== name);
+  list.unshift({name, data: modelData});
+  say(store(list.slice(0, 12)) ? "Saved: " + name : "Could not save on this phone");
+  beep(900, 900, .1);
+}
+function showSaved() {
+  const list = saves();
+  showPanel(list.length ? "SAVED SCANS" : "NOTHING SAVED YET", list.map(s => [s.name, () => build(s.data), () => { store(saves().filter(x => x.name !== s.name)); showSaved(); }]));
+}
+
+const model = {pos: V(0, 0, 0), yaw: .5, size: Math.min(innerWidth * .22, innerHeight * .11)};
+let wear = false, apart = false, front = true, spreadNow = 0, seen = [], grabbing = false, touchAt = null, pinch = null, twoPinch = null;
+const toggle = (id, on) => $(id).classList.toggle("on", on);
+
+function setApart(on) { held = null; apart = on; toggle("apart", on); if (!quiz) choose(null); }
+function setWear(on) {
+  if (on && pieces) clearModel();
+  wear = on; toggle("wear", on);
+}
+function reset() { model.pos.set(0, 0, 0); zoom = pieceZoom = 1; setApart(false); }
+function back() {
+  if (selected) { choose(null); return; }
+  clearModel(); say("Vision core", 1500);
+}
+
+/* ---------- Scan, ask and voice (these need the Vision app) ---------- */
+let busy = false;
+const app = () => window.VisionHolo;
+window.onScanResult = text => {
+  busy = false; $("sweep").style.display = "none";
+  try {
+    const data = JSON.parse(String(text).replace(/^[^{]*/, "").replace(/[^}]*$/, "")), name = String(data.name || "");
+    // laptops get the detailed built-in model instead of the rough estimate
+    if (/laptop|macbook|chromebook|notebook computer/i.test(name) && !/bag|charger|stand|sleeve|cooler|adapter/i.test(name)) {
+      build(LESSONS.Laptop); say("Laptop found: showing a typical laptop. Press APART", 7000);
+    } else build(data);
+  }
+  catch (e) { say("Could not build a model. Try again with the object filling the view."); }
+};
+window.onScanError = text => { busy = false; $("sweep").style.display = "none"; say(String(text), 7000); };
+function scan() {
+  if (busy) return;
+  if (!app()) { say("Scanning works only inside the Vision app"); return; }
+  if (!video.videoWidth) { say("The camera is not ready yet"); return; }
+  const k = Math.min(1, 1024 / Math.max(video.videoWidth, video.videoHeight)), c = document.createElement("canvas");
+  c.width = video.videoWidth * k; c.height = video.videoHeight * k;
+  c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
+  busy = true; say("Scanning. Please wait", 60000); $("sweep").style.display = "block"; beep(200, 1200, .8);
+  app().analyze(c.toDataURL("image/jpeg", .85).split(",")[1]);
+}
+function ask(question) {
+  if (!app() || !app().ask) { say("Install the new Vision app to ask questions"); return; }
+  const subject = selected ? selected.name + " of a " + (modelData.name || "object") : modelData ? String(modelData.name || "object") : "a hologram energy core in the Vision assistant";
+  info("Thinking about " + subject);
+  app().ask(question, subject);
+}
+window.onAnswer = text => info(String(text));
+window.onVoiceState = on => { toggle("mic", !!on); if (on) say("Listening. Say: scan, take apart, zoom in", 4000); };
+const has = (t, ...words) => words.some(w => new RegExp("\\b" + w + "\\b").test(t));
+window.onVoice = text => {
+  const t = String(text).toLowerCase().trim();
+  say("Heard: " + t, 3000);
+  const named = pieces && pieces.find(p => t.includes(p.name.toLowerCase()));
+  if (/^(what|how|why|explain|tell|where|which|who)\b/.test(t)) { if (named) choose(named); ask(t); }
+  else if (has(t, "scan")) scan();
+  else if (has(t, "take apart", "separate", "explode", "break apart")) setApart(true);
+  else if (has(t, "join", "assemble", "put together", "together", "combine")) setApart(false);
+  else if (has(t, "zoom in", "bigger", "expand", "enlarge")) { if (selected) pieceZoom = Math.min(3, pieceZoom * 1.35); else zoom = Math.min(3, zoom * 1.35); }
+  else if (has(t, "zoom out", "smaller", "shrink")) { if (selected) pieceZoom = Math.max(.4, pieceZoom / 1.35); else zoom = Math.max(.4, zoom / 1.35); }
+  else if (has(t, "reset")) reset();
+  else if (has(t, "back", "go back", "core")) back();
+  else if (has(t, "stop quiz")) { quiz = null; info(""); }
+  else if (has(t, "quiz")) startQuiz();
+  else if (has(t, "heart")) openLesson("Heart");
+  else if (has(t, "solar system", "planets")) openLesson("Solar system");
+  else if (has(t, "laptop")) openLesson("Laptop");
+  else if (has(t, "computer")) openLesson("Computer");
+  else if (has(t, "saved")) showSaved();
+  else if (has(t, "save")) saveModel();
+  else if (has(t, "wear", "palm")) setWear(true);
+  else if (has(t, "remove")) setWear(false);
+  else if (has(t, "colour", "color")) { const i = THEMES.findIndex(c => t.includes(c[0])); setTheme(i >= 0 ? i : theme + 1); }
+  else if (THEMES.some(c => has(t, c[0]))) setTheme(THEMES.findIndex(c => has(t, c[0])));
+  else if (has(t, "flip", "switch camera")) flip();
+  else if (named) choose(named);
+  else if (t.split(" ").length > 2) ask(t);
+};
+
+/* ---------- Buttons ---------- */
+$("scan").onclick = scan;
+$("mic").onclick = () => { if (app() && app().voice) app().voice(); else say("Install the new Vision app to use voice"); };
+$("ask").onclick = () => ask("What is this and how does it work?");
+$("learn").onclick = () => showPanel("LEARN", Object.keys(LESSONS).map(n => [n, () => openLesson(n)]));
+$("saved").onclick = showSaved;
+$("apart").onclick = () => setApart(!apart);
+$("wear").onclick = () => setWear(!wear);
+$("save").onclick = saveModel;
+$("colour").onclick = () => { setTheme(theme + 1); beep(500, 800); };
+$("flip").onclick = () => flip();
+$("back").onclick = back;
+$("quiz").onclick = startQuiz;
+
+/* ---------- Touch: tap to pick, drag to turn and move, two fingers to zoom ---------- */
+let tapStart = null;
+const fingers = new Map();
+let fingerGap = 0;
+renderer.domElement.addEventListener("pointerdown", e => {
+  fingers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  touchAt = {x: e.clientX, y: e.clientY}; tapStart = {x: e.clientX, y: e.clientY, time: performance.now()};
+  fingerGap = 0;
+});
+addEventListener("pointermove", e => {
+  if (!fingers.has(e.pointerId)) return;
+  fingers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (fingers.size > 1) {
+    const [a, b] = [...fingers.values()], gap = Math.hypot(a.x - b.x, a.y - b.y);
+    if (fingerGap) scaleBy(gap / fingerGap);
+    fingerGap = gap; tapStart = null; return;
+  }
+  if (!touchAt) return;
+  model.yaw += (e.clientX - touchAt.x) * .012; model.pos.y -= e.clientY - touchAt.y;
+  touchAt = {x: e.clientX, y: e.clientY};
+});
+function lift(e) {
+  if (!fingers.delete(e.pointerId)) return;
+  touchAt = null; fingerGap = 0;
+  if (e.type === "pointerup" && tapStart && performance.now() - tapStart.time < 350 && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 12)
+    tapAt(e.clientX - innerWidth / 2, innerHeight / 2 - e.clientY);
+  tapStart = null;
+}
+addEventListener("pointerup", lift);
+addEventListener("pointercancel", lift);
+function scaleBy(k) {
+  if (selected) pieceZoom = Math.min(3, Math.max(.4, pieceZoom * k)); else zoom = Math.min(3, Math.max(.4, zoom * k));
+}
+
+/* ---------- Camera and hand tracking ---------- */
+let stream = null, landmarker = null, lastVT = -1, lastDetect = 0, lastFrameAt = 0, restarting = false, failures = 0, loading = "Loading hand tracking";
+async function openCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: front ? "user" : "environment", width: {ideal: 640}, height: {ideal: 480}}, audio: false});
+  video.srcObject = stream;
+  video.style.transform = front ? "scaleX(-1)" : "none";
+  await video.play();
+  lastFrameAt = performance.now();
+}
+async function flip() { front = !front; seen = []; try { await openCamera(); } catch (e) { say("Could not switch camera"); } }
+async function start() {
+  try { await openCamera(); }
+  catch (e) { loading = "Camera blocked. Allow the camera, then reopen."; msg(loading); return; }
+  try {
+    const {HandLandmarker, FilesetResolver} = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14");
+    const fs = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    // CPU mode: the GPU mode can load without errors in a WebView and then never find a hand
+    landmarker = await HandLandmarker.createFromOptions(fs, {
+      baseOptions: {modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "CPU"},
+      runningMode: "VIDEO", numHands: 2, minHandDetectionConfidence: .4, minHandPresenceConfidence: .4, minTrackingConfidence: .4
+    });
+    loading = "";
+  } catch (e) {
+    loading = "Hand tracking did not load. Check internet and reopen.";
+    $("hand").textContent = String(e && e.message || e).slice(0, 90);
+  }
+}
+
+/* Camera point (0..1) to screen pixels, matching the cropped, mirrored video. */
+function toScreen(p) {
+  const vw = video.videoWidth || 480, vh = video.videoHeight || 640, s = Math.max(innerWidth / vw, innerHeight / vh);
+  const x = (p.x - .5) * vw * s;
+  return V(front ? -x : x, -(p.y - .5) * vh * s, -p.z * vw * s);
+}
+const BONES = [[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
+function drawHands() {                            // shows that your hand is being tracked
+  fx.clearRect(0, 0, innerWidth, innerHeight);
+  if (wear) return;
+  const colour = "#" + THEMES[theme][1].toString(16).padStart(6, "0");
+  const at = q => [q.x + innerWidth / 2, innerHeight / 2 - q.y];
+  const passing = held ? (performance.now() - held.passed) / 700 : 1;
+  if (passing < 1) {                               // stream of light from the old hand to the new one
+    fx.fillStyle = colour;
+    for (let n = 0; n < 18; n++) {
+      const k = Math.min(1, Math.max(0, passing * 1.7 - n * .04)), q = held.from.clone().lerp(held.at, k);
+      q.y += Math.sin(k * Math.PI) * 40;
+      fx.globalAlpha = (1 - passing) * (1 - n / 20);
+      fx.beginPath(); fx.arc(...at(q), 7 - n * .3, 0, 7); fx.fill();
+    }
+    fx.globalAlpha = 1;
+  }
+  fx.strokeStyle = colour; fx.fillStyle = colour; fx.lineWidth = 2;
+  for (const h of seen) {
+    fx.globalAlpha = .55;
+    for (const chain of BONES) { fx.beginPath(); chain.forEach((i, n) => n ? fx.lineTo(...at(h[i])) : fx.moveTo(...at(h[i]))); fx.stroke(); }
+    fx.globalAlpha = 1;
+    for (const i of [4, 8]) { fx.beginPath(); fx.arc(...at(h[i]), 7, 0, 7); fx.fill(); }
+  }
+}
+/* ---------- A piece in your hand: pinch it to carry it, open the hand to rest it on your palm ---------- */
+let held = null, waitRelease = false;
+function dropPiece() { held = null; info(""); beep(500, 200, .2); }
+const apartFrom = (h, at) => h[9].distanceTo(at);
+const palmSize = h => h[0].distanceTo(h[9]) || 1;
+const handAngle = h => Math.atan2(h[9].y - h[0].y, h[9].x - h[0].x) - Math.PI / 2;
+function takePiece(p, h, at) {
+  held = {p, onPalm: false, at: at.clone(), hand: h[9].clone(), armed: false, palmArmed: false, passed: -1e9, from: at.clone(), palm: palmSize(h), angle: handAngle(h), seen: performance.now()};
+  selected = null; pinch = null; grabbing = false;
+  info(p.name.toUpperCase() + (p.info ? ": " + p.info : ""));
+  beep(500, 1300, .2);
+}
+/* The other hand takes the piece: by pinching it, or by offering an open palm when it rests on yours. */
+function handOver(h, pinching) {
+  const mid = h[4].clone().add(h[8]).multiplyScalar(.5);
+  held.from.copy(held.at); held.passed = performance.now();
+  held.hand.copy(h[9]); held.armed = false; held.palmArmed = false;
+  held.onPalm = !pinching;
+  if (pinching) held.at.copy(mid);
+  else { held.at.copy(h[0]).add(h[9]).multiplyScalar(.5); held.at.y += palmSize(h) * .9; }
+  beep(700, 1500, .25);
+  if (navigator.vibrate) navigator.vibrate(30);
+}
+function carry(pinched) {
+  // the holding hand is the one closest to where it was a moment ago
+  let i = 0;
+  seen.forEach((h, n) => { if (apartFrom(h, held.hand) < apartFrom(seen[i], held.hand)) i = n; });
+  const h = seen[i], palm = palmSize(h);
+  if (apartFrom(h, held.hand) > palm * 3.5) return;         // that is a different hand; wait for the holder
+
+  const other = seen.length > 1 ? seen[1 - i] : null;
+  if (other) {
+    const size = palmSize(other), mid = other[4].clone().add(other[8]).multiplyScalar(.5);
+    const pinching = other[4].distanceTo(other[8]) < size * .45;
+    const offered = other[0].clone().add(other[9]).multiplyScalar(.5); offered.y += size * .9;
+    const ready = performance.now() - held.passed > 600;
+    // it must have been open, or away, since the last pass, so the piece does not bounce back
+    if (!pinching) held.armed = true;
+    if (offered.distanceTo(held.at) > size * 2) held.palmArmed = true;
+    if (ready && held.armed && pinching && mid.distanceTo(held.at) < size * 2) { handOver(other, true); return; }
+    if (ready && held.palmArmed && !pinching && held.onPalm && !pinched[i] && offered.distanceTo(held.at) < size) { handOver(other, false); return; }
+  } else { held.armed = true; held.palmArmed = true; }
+
+  held.hand.copy(h[9]);
+  held.seen = performance.now(); held.palm = palm; held.angle = handAngle(h);
+  const mid = h[4].clone().add(h[8]).multiplyScalar(.5);
+  if (pinched[i]) {
+    if (held.onPalm && mid.distanceTo(held.at) > palm * 1.8) {
+      // just after a pass the old hand may still be pinching: ignore it
+      if (performance.now() - held.passed < 900) return;
+      waitRelease = true; dropPiece(); return;
+    }
+    held.onPalm = false; held.at.copy(mid);
+  } else {
+    held.onPalm = true;
+    held.at.copy(h[0]).add(h[9]).multiplyScalar(.5); held.at.y += palm * .9;
+  }
+}
+
+/* Quick pinch = pick a piece, hold = move, two pinches = resize, two open hands apart = separate. */
+function handleHands() {
+  if (wear || !seen.length) { pinch = twoPinch = null; grabbing = false; spreadNow = 0; return; }
+  const was = !!(pinch || twoPinch || (held && !held.onPalm));
+  const pinched = seen.map(h => h[4].distanceTo(h[8]) < (h[0].distanceTo(h[9]) || 1) * (was ? .65 : .42));
   const mid = h => h[4].clone().add(h[8]).multiplyScalar(.5), now = performance.now();
+  if (waitRelease) { if (!pinched.some(Boolean)) waitRelease = false; return; }
+  if (held) { spreadNow = 0; carry(pinched); return; }
   if (seen.length > 1 && pinched[0] && pinched[1]) {
     const d = mid(seen[0]).distanceTo(mid(seen[1])) || 1;
     if (!twoPinch) twoPinch = {d, zoom: selected ? pieceZoom : zoom};
@@ -157,183 +640,139 @@ function scanHands() {
   }
   if (twoPinch) { if (!pinched.some(Boolean)) twoPinch = null; return; }
   spreadNow = seen.length > 1 && !pinched.some(Boolean) ? Math.min(1, Math.max(0, (Math.abs(seen[0][9].x - seen[1][9].x) / innerWidth - .35) * 2.2)) : 0;
-  if (seen.length && pinched[0]) {
-    const at = mid(seen[0]);
-    if (!pinch) pinch = {at: at.clone(), time: now, offset: model.pos.clone().sub(at), moved: false};
-    if (Math.hypot(at.x - pinch.at.x, at.y - pinch.at.y) > 35) pinch.moved = true;
-    if (pinch.moved && !selected) {
+  const i = pinched.indexOf(true);
+  if (i >= 0) {
+    const at = mid(seen[i]);
+    if (!pinch) {
+      // a piece can be taken when the model is apart, or when it is the zoomed piece
+      const under = quiz ? null : pick(at.x, at.y);
+      const piece = under && (selected ? under === selected : explode > .5) ? under : null;
+      pinch = {at: at.clone(), last: at.clone(), time: now, offset: model.pos.clone().sub(at), moved: false, piece}; beep(800, 800, .05);
+    }
+    pinch.last.copy(at);
+    if (Math.hypot(at.x - pinch.at.x, at.y - pinch.at.y) > 40) pinch.moved = true;
+    if (pinch.piece) {
+      if (pinch.moved || now - pinch.time > 450) takePiece(pinch.piece, seen[i], at);
+    } else if (pinch.moved && !selected) {
       grabbing = true;
-      const goal = at.clone().add(pinch.offset); model.yaw += (goal.x - model.pos.x) * .008; model.pos.lerp(goal, .35); model.pos.z = 0;
+      const goal = at.clone().add(pinch.offset); model.yaw += (goal.x - model.pos.x) * .008; model.pos.lerp(goal, .45); model.pos.z = 0;
     }
   } else {
-    if (pinch && seen.length && !pinch.moved && now - pinch.time < 600) tapAt(pinch.at.x, pinch.at.y);
+    if (pinch && !pinch.moved && now - pinch.time < 700) tapAt(pinch.at.x, pinch.at.y);
     pinch = null; grabbing = false;
   }
 }
-function drawScan(t, unit) {
-  scanGroup.position.set(model.pos.x, model.pos.y, 0);
-  scanGroup.rotation.set(.3, selected ? scanGroup.rotation.y : model.yaw, 0);
-  scanGroup.scale.setScalar(unit * 1.2 * zoom);
-  const undo = scanGroup.quaternion.clone().invert();
-  for (const p of scanned) {
-    const chosen = p === selected;
-    const goal = chosen ? V(-model.pos.x, -model.pos.y, 0).applyQuaternion(undo).divideScalar(unit * 1.2 * zoom)
-      : p.home.clone().addScaledVector(p.away, explode * 1.1);
-    p.g.position.lerp(goal, .15);
-    const s = chosen ? Math.min(5, Math.max(1.2, 1.5 / p.max)) * pieceZoom / zoom : 1;
-    p.g.scale.setScalar(p.g.scale.x + (s - p.g.scale.x) * .15);
-    p.g.rotation.y = chosen ? p.g.rotation.y + .012 : p.ry;
-    p.edges.material.opacity = selected && !chosen ? .12 : .9;
-    p.fill.material.opacity = selected && !chosen ? .02 : chosen ? .2 : .1;
+function track(now) {
+  if (stream && !restarting && !document.hidden) {
+    if (video.currentTime !== lastVT) lastFrameAt = now;
+    else if (now - lastFrameAt > 3500) {          // camera went quiet: reconnect
+      restarting = true; openCamera().catch(() => {}).finally(() => { restarting = false; lastFrameAt = performance.now(); });
+    }
   }
-}
-
-/* ---------- Rest pose (floating), in palm lengths, wrist at 0,0 ---------- */
-const REST = [[0,0],[-.45,.2],[-.8,.5],[-1.03,.8],[-1.18,1.05],[-.48,.97],[-.55,1.42],[-.6,1.76],[-.64,2.04],[0,1],[0,1.55],[0,1.95],[0,2.27],
-  [.36,.95],[.42,1.46],[.45,1.82],[.47,2.12],[.68,.86],[.8,1.22],[.87,1.5],[.92,1.74],[0,-2.2]].map(q => V(q[0], q[1], 0));
-const J = REST.map(() => V()), side = V(1, 0, 0);
-
-const model = {pos: V(0, 0, 0), yaw: .5, size: Math.min(innerWidth * .22, innerHeight * .12)};
-let wear = false, apart = false, front = true, spreadNow = 0, seen = [], grabbing = false, grabOffset = V(), touchAt = null;
-
-const toggle = (id, on) => $(id).classList.toggle("on", on);
-$("wear").onclick = () => { wear = !wear; toggle("wear", wear); };
-$("apart").onclick = () => { apart = !apart; toggle("apart", apart); selected = null; $("info").textContent = ""; };
-$("scan").onclick = scan;
-$("clear").onclick = () => { clearScan(); say("Gauntlet", 1500); };
-
-/* ---------- Touch: drag sideways to turn, up and down to move ---------- */
-let tapStart = null;
-renderer.domElement.addEventListener("pointerdown", e => { touchAt = {x: e.clientX, y: e.clientY}; tapStart = {x: e.clientX, y: e.clientY, time: performance.now()}; });
-addEventListener("pointermove", e => {
-  if (!touchAt) return;
-  model.yaw += (e.clientX - touchAt.x) * .012; model.pos.y -= e.clientY - touchAt.y;
-  touchAt = {x: e.clientX, y: e.clientY};
-});
-addEventListener("pointerup", e => {
-  touchAt = null;
-  if (tapStart && performance.now() - tapStart.time < 350 && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 12)
-    tapAt(e.clientX - innerWidth / 2, innerHeight / 2 - e.clientY);
-  tapStart = null;
-});
-addEventListener("pointercancel", () => touchAt = null);
-
-/* ---------- Camera and hand tracking ---------- */
-async function openCamera() {
-  if (video.srcObject) video.srcObject.getTracks().forEach(t => t.stop());
-  video.srcObject = await navigator.mediaDevices.getUserMedia({video: {facingMode: front ? "user" : "environment", width: {ideal: 640}, height: {ideal: 480}}, audio: false});
-  video.style.transform = front ? "scaleX(-1)" : "none";
-  await video.play();
-}
-$("flip").onclick = async () => { front = !front; seen = []; try { await openCamera(); } catch (e) { msg("Could not switch camera"); } };
-
-let landmarker = null, lastVT = -1;
-async function start() {
-  try { await openCamera(); }
-  catch (e) { msg("Camera blocked. Allow the camera for this page, then reload."); return; }
-  msg("Loading hand tracking");
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVT || now - lastDetect < 45) return;
+  lastVT = video.currentTime; lastDetect = now;
   try {
-    const {HandLandmarker, FilesetResolver} = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14");
-    const fs = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-    const make = delegate => HandLandmarker.createFromOptions(fs, {
-      baseOptions: {modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate},
-      runningMode: "VIDEO", numHands: 2
-    });
-    try { landmarker = await make("GPU"); } catch (e) { landmarker = await make("CPU"); }
-  } catch (e) { msg("Hand tracking did not load. Check internet and reload. Touch still works."); }
-}
-
-/* Camera point (0..1) to screen pixels, matching the cropped, mirrored video. */
-function toScreen(p) {
-  const vw = video.videoWidth || 480, vh = video.videoHeight || 640, s = Math.max(innerWidth / vw, innerHeight / vh);
-  const x = (p.x - .5) * vw * s;
-  return V(front ? -x : x, -(p.y - .5) * vh * s, -p.z * vw * s);
-}
-
-function handleHands() {
-  if (scanned) { scanHands(); return; }
-  if (!seen.length) { grabbing = false; spreadNow = 0; return; }
-  const h = seen[0], palm = h[0].distanceTo(h[9]) || 1;
-  const pinching = h[4].distanceTo(h[8]) / palm < (grabbing ? .55 : .35);
-  const point = h[4].clone().add(h[8]).multiplyScalar(.5);
-  if (pinching && !wear) {
-    const centre = model.pos;
-    if (!grabbing && Math.hypot(point.x - centre.x, point.y - centre.y) < model.size * 2.4) { grabbing = true; grabOffset.copy(centre).sub(point); }
-    if (grabbing) { const goal = point.clone().add(grabOffset); model.yaw += (goal.x - model.pos.x) * .008; model.pos.lerp(goal, .35); model.pos.z = 0; }
-  } else grabbing = false;
-  // two hands: pull them apart to open the model
-  spreadNow = seen.length > 1 ? Math.min(1, Math.max(0, (Math.hypot(seen[0][9].x - seen[1][9].x, seen[0][9].y - seen[1][9].y) / innerWidth - .35) * 2.2)) : 0;
+    seen = (landmarker.detectForVideo(video, now).landmarks || []).map(h => h.map(toScreen));
+    failures = 0;
+    $("hand").textContent = seen.length ? "HAND TRACKED: " + seen.length : "NO HAND IN VIEW";
+  } catch (e) {
+    seen = []; failures++;
+    if (failures > 10) $("hand").textContent = "TRACKING ERROR: " + String(e && e.message || e).slice(0, 80);
+  }
+  handleHands(); drawHands();
 }
 
 /* ---------- Render loop ---------- */
-const targets = REST.map(() => V()), Y = V(0, 1, 0), basis = new THREE.Matrix4();
-let explode = 0, first = true;
-function orient(object, axis, across) {       // local Y along axis, local X close to "across"
-  const y = axis.clone().normalize();
-  const x = across.clone().sub(y.clone().multiplyScalar(across.dot(y))).normalize();
-  const z = x.clone().cross(y);
-  basis.makeBasis(x, y, z); object.quaternion.setFromRotationMatrix(basis);
+let explode = 0;
+const palmAt = V();
+function drawModel(unit) {
+  const scale = unit * 1.2 * zoom;
+  modelGroup.position.set(model.pos.x, model.pos.y, 0);
+  modelGroup.rotation.set(num(modelData.tilt, .3, 0, 1), selected ? modelGroup.rotation.y : model.yaw, 0);
+  modelGroup.scale.setScalar(scale);
+  const undo = modelGroup.quaternion.clone().invert();
+  if (held && performance.now() - held.seen > 900) dropPiece();     // hand left the view
+  for (const p of pieces) {
+    if (held && held.p === p) {
+      const goal = V(held.at.x - model.pos.x, held.at.y - model.pos.y, 0).applyQuaternion(undo).divideScalar(scale);
+      // move gently while it is passing from one hand to the other
+      p.g.position.lerp(goal, performance.now() - held.passed < 500 ? .13 : .4);
+      const s = Math.min(7, Math.max(.8, held.palm * 1.7 / (p.max * scale)));
+      p.g.scale.setScalar(p.g.scale.x + (s - p.g.scale.x) * .2);
+      p.g.rotation.y += .015; p.g.rotation.z = held.angle;
+      p.skin.material.uniforms.opacity.value = 1; p.edges.material.opacity = 1; p.sparkle.material.opacity = .8;
+      continue;
+    }
+    p.g.rotation.z = p.rz;
+    const chosen = p === selected;
+    const goal = chosen ? V(-model.pos.x, -model.pos.y, 0).applyQuaternion(undo).divideScalar(scale)
+      : p.home.clone().addScaledVector(p.away, explode * 1.1);
+    p.g.position.lerp(goal, .12);
+    const s = chosen ? Math.min(5, Math.max(1.2, 1.5 / p.max)) * pieceZoom / zoom : 1;
+    p.g.scale.setScalar(p.g.scale.x + (s - p.g.scale.x) * .15);
+    p.g.rotation.y = chosen ? p.g.rotation.y + .012 : p.ry;
+    const dim = selected && !chosen;
+    p.skin.material.uniforms.opacity.value = dim ? .1 : .8;
+    p.edges.material.opacity = dim ? .1 : .9;
+    p.sparkle.material.opacity = dim ? .05 : .5;
+  }
+}
+function drawLabels() {
+  const show = pieces && !quiz && !selected && !held && explode > .6;
+  if (pieces) modelGroup.updateMatrixWorld(true);
+  const used = [];
+  for (const p of pieces || []) {
+    p.label.style.display = show ? "block" : "none";
+    if (!show) continue;
+    p.g.getWorldPosition(world);
+    const x = Math.min(innerWidth - 50, Math.max(50, world.x + innerWidth / 2));
+    let y = innerHeight / 2 - world.y - 14;
+    while (used.some(u => Math.abs(u.x - x) < 80 && Math.abs(u.y - y) < 17)) y += 18;
+    used.push({x, y});
+    p.label.style.left = x + "px"; p.label.style.top = y + "px";
+  }
 }
 function frame(now) {
   requestAnimationFrame(frame);
   const t = now / 1000;
-  if (landmarker && video.readyState >= 2 && video.currentTime !== lastVT) {
-    lastVT = video.currentTime;
-    try { seen = (landmarker.detectForVideo(video, now).landmarks || []).map(h => h.map(toScreen)); } catch (e) { seen = []; }
-    handleHands();
-  }
-  const showGauntlet = !scanned;
-  for (const p of parts) p.g.visible = showGauntlet;
-  core.visible = showGauntlet; orbits.forEach(o => o.visible = showGauntlet); scanGroup.visible = !showGauntlet;
-  const worn = wear && seen.length > 0, h = worn ? seen[0] : null;
-  let unit = model.size, acrossGoal;
-  if (worn) {
-    unit = Math.max(30, h[0].distanceTo(h[9]));
-    for (let i = 0; i < 21; i++) targets[i].copy(h[i]);
-    targets[21].copy(h[0]).sub(h[9]).multiplyScalar(2.2).add(h[0]);   // elbow is a guess: straight back from the palm
-    acrossGoal = h[17].clone().sub(h[5]);
-  } else {
-    if (!grabbing && !touchAt) model.yaw += .006;
-    const c = Math.cos(model.yaw), s = Math.sin(model.yaw), bob = Math.sin(t * 1.5) * 6;
-    for (let i = 0; i < 22; i++) {
-      const r = REST[i], x = r.x * unit, y = r.y * unit;
-      targets[i].set(model.pos.x + x * c, model.pos.y + y + bob, -x * s);
-    }
-    acrossGoal = V(c, 0, -s);
-  }
-  const k = first ? 1 : worn ? .55 : .2; first = false;
-  for (let i = 0; i < 22; i++) J[i].lerp(targets[i], k);
-  side.lerp(acrossGoal.normalize(), .35);
-  const size = J[0].distanceTo(J[9]) || 1, centre = J[0].clone().lerp(J[9], .3);
-
+  clockU.value = t % 1000;
+  track(now);
+  const worn = wear && seen.length > 0, unit = model.size;
+  if (!worn && !grabbing && !touchAt && !selected && !held) model.yaw += .004;
   explode += ((apart ? 1 : spreadNow) - explode) * .1;
-  for (const p of parts) {
-    const axis = J[p.b].clone().sub(J[p.a]), len = axis.length() || 1;
-    const start = J[p.a].clone().addScaledVector(axis, p.from);
-    const mid = J[p.a].clone().addScaledVector(axis, (p.from + p.to) / 2);
-    p.g.position.copy(start).addScaledVector(mid.sub(centre), explode * .7);
-    orient(p.g, axis, side);
-    p.g.scale.set(size, len * (p.to - p.from), size * p.flat);
-  }
-  const normal = side.clone().cross(J[9].clone().sub(J[0])).normalize();
-  if (normal.z < 0) normal.negate();                 // keep the core facing the viewer
-  core.position.copy(J[0]).lerp(J[9], .55).addScaledVector(normal, size * (.35 + explode * 1.6));
-  orient(core, normal, side);
-  core.scale.setScalar(size * (1 + .08 * Math.sin(t * 4)));
-  orbits.forEach((o, i) => {
-    o.position.copy(J[21]).lerp(J[0], .45 + i * .22);
-    o.rotation.set(.35 + .25 * Math.sin(t * (1 + i * .3)), t * (i % 2 ? -1 : 1), .2 * Math.cos(t + i));
-    o.scale.setScalar(size * (1 + explode * .4));
-  });
-  if (scanned) drawScan(t, model.size);
+  const showCore = !pieces;
+  core.visible = showCore; modelGroup.visible = !showCore;
+  if (showCore) {
+    let size = unit * zoom;
+    const at = V(model.pos.x, model.pos.y + Math.sin(t * 1.5) * 6, 0);
+    if (worn) {                                    // rest the core above your palm
+      const h = seen[0], palm = h[0].distanceTo(h[9]);
+      size = Math.max(25, palm * .65);
+      at.copy(h[0]).add(h[9]).multiplyScalar(.5); at.y += palm * 1.2; at.z = 0;
+    }
+    if (!wear || worn) palmAt.lerp(at, palmAt.length() ? .3 : 1);
+    drawCore(t, size, worn ? palmAt : at, explode);
+  } else drawModel(unit);
+
+  base.visible = !worn;
+  base.position.set(model.pos.x, model.pos.y - unit * zoom * (pieces ? 1.75 : 1.9), 0);
+  base.rotation.set(.3, t * .25, 0);
+  base.scale.setScalar(unit * Math.min(1.4, zoom));
+  dustStart.forEach((p, i) => dustGeometry.attributes.position.setY(i, (p.y + t * (.15 + (i % 5) * .05)) % 3));
+  dustGeometry.attributes.position.needsUpdate = true;
+  drawLabels();
   renderer.render(scene, camera);
 
   if (performance.now() < noticeUntil) msg(notice);
-  else if (scanned) msg(selected ? "Quick pinch or tap again to go back" : "Quick pinch or tap a piece to zoom it");
-  else if (landmarker) msg(wear ? (worn ? "Worn on your hand" : "Show your hand to wear it")
-    : grabbing ? "Holding. Open your fingers to let go"
-    : seen.length ? "Pinch on the model to grab it" : "Show your hand to the camera");
+  else if (loading) msg(loading);
+  else if (wear) msg(worn ? "Core on your palm" : "Show your open palm");
+  else if (grabbing) msg("Holding. Open your fingers to let go");
+  else if (held) msg(held.onPalm ? held.p.name + " on your palm. Pass it, or pinch away to put it back" : "Holding " + held.p.name + ". Pinch it with your other hand to pass it");
+  else if (selected) msg("Quick pinch or tap again to go back");
+  else if (pieces) msg(explode > .5 ? "Pinch and hold a piece to take it" : "Quick pinch or tap a piece");
+  else msg(seen.length ? "Pinch and hold to move the model" : "Show your hand to the camera");
 }
+setTheme(theme);
 requestAnimationFrame(frame);
 start();
 </script>
