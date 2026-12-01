@@ -28,13 +28,14 @@ video{position:fixed;right:0;bottom:0;width:120px;height:90px;opacity:.02;pointe
 .hint{margin:10px auto 0;max-width:280px;font-size:11px;line-height:1.4;color:var(--muted);min-height:1.4em}
 .mode{margin-top:6px;font-size:11px;letter-spacing:.4em;padding-left:.4em;color:#ff9a8a;transition:opacity .25s}
 .glow{position:fixed;left:50%;top:50%;width:92vmin;height:92vmin;margin:-46vmin 0 0 -46vmin;border-radius:50%;background:radial-gradient(circle,rgba(255,70,70,.38) 0,rgba(255,70,70,0) 62%);opacity:0;pointer-events:none;mix-blend-mode:screen}
+#auto{margin-top:8px;pointer-events:auto;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--muted);font:inherit;font-size:10px;letter-spacing:.18em;cursor:pointer}
 #start{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 30px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:14px;letter-spacing:.12em;backdrop-filter:blur(10px);cursor:pointer}
 #start:focus-visible{outline:2px solid #fff;outline-offset:3px}
 </style>
 </head>
 <body>
 <div class="glow" id="glow"></div>
-<header><div class="title">VISION</div><div class="sub"><i></i><span id="sub">Starting</span></div><div class="mode" id="mode">ORB</div><div class="hint" id="hint"></div></header>
+<header><div class="title">VISION</div><div class="sub"><i></i><span id="sub">Starting</span></div><div class="mode" id="mode">ORB</div><div class="hint" id="hint"></div><button id="auto"></button></header>
 <button id="start">Start camera</button>
 <div class="hud">
   <div class="stats">
@@ -287,10 +288,28 @@ window.setVisionState = s => { vstate = s; };
 
 /* ---------- Colour themes: shift the hue of everything red ---------- */
 const THEMES = {red: 0, gold: 45, green: 120, blue: 215, purple: 270, pink: 325};
+let themeHue = 0, autoColour = true, shownHue = -1;
+try { autoColour = localStorage.getItem("visionAutoColour") !== "off"; } catch (e) {}
+function paint(hue) {
+  hue = Math.round(hue) % 360;
+  if (hue === shownHue) return;
+  shownHue = hue;
+  const f = `hue-rotate(${hue}deg)`;
+  renderer.domElement.style.filter = f; $("glow").style.filter = f;
+}
+function showAuto() { setText($("auto"), "AUTO COLOUR: " + (autoColour ? "ON" : "OFF")); }
+$("auto").addEventListener("click", () => {
+  autoColour = !autoColour;
+  try { localStorage.setItem("visionAutoColour", autoColour ? "on" : "off"); } catch (e) {}
+  showAuto();
+  if (!autoColour) paint(themeHue);
+});
+showAuto();
 window.setVisionTheme = name => {
   if (!(name in THEMES)) return;
-  const f = `hue-rotate(${THEMES[name]}deg)`;
-  renderer.domElement.style.filter = f; $("glow").style.filter = f; document.documentElement.style.filter = "";
+  themeHue = THEMES[name];
+  if (!autoColour) paint(themeHue);
+  document.documentElement.style.filter = "";
   try { localStorage.setItem("visionTheme", name); } catch (e) {}
 };
 try { window.setVisionTheme(localStorage.getItem("visionTheme") || "red"); } catch (e) {}
@@ -305,6 +324,8 @@ function frame() {
     : vstate === "listening" ? .22 + .1 * Math.sin(t * 2)
     : vstate === "thinking" ? .12 + .08 * Math.sin(t * 9) : 0;
   amp = lerp(amp, target, .15);
+  // one full trip round the colour wheel every 24 seconds
+  if (autoColour) paint(t * 15);
   if (landmarker && video.readyState >= 2 && video.currentTime !== lastVT) {
     lastVT = video.currentTime; lastFrameAt = performance.now();
     try {
@@ -333,26 +354,4 @@ function frame() {
   geo.attributes.position.needsUpdate = true;
   pMat.size = .022 * (1 + amp * .6);
   const gl = $("glow"); gl.style.opacity = Math.min(1, amp * 1.1).toFixed(2); gl.style.transform = `scale(${(1 + amp * .25).toFixed(3)})`;
-  ringShow = lerp(ringShow, mode === 0 ? 1 : 0, .08);   // orbit rings belong to the orb only
-  for (const r of rings) {
-    r.comet.material.opacity = .95 * ringShow;
-    r.line.scale.setScalar(S.scale * (1 + S.scatter * .25));
-    r.line.rotation.z += r.speed * .002 * (1 + amp * 3);
-    r.line.material.opacity = (.5 + amp * .4) * ringShow;
-    r.ph += dt * r.speed * 1.4 * (1 + amp * 2.5);
-    const a = r.ph;
-    r.comet.position.set(Math.cos(a) * r.rx, Math.sin(a) * r.ry, 0);
-  }
-  renderer.render(scene, camera);
-
-  setText($("stHand"), landmarker ? (hand ? "Tracking" : (noFeed ? "No camera feed" : "Searching")) : "Standby");
-  setText($("hint"), noFeed ? "The camera is not sending video. Close other apps or tabs that use the camera." : (landmarker && !hand && nowMs - startedAt > 4000) ? "Hold your hand 30 to 50 cm from the front camera, palm facing it, in good light." : (hand && nowMs - lastSwipe > 6000) ? "Swipe your hand up or down to change the animation" : "");
-  const pp = hand ? Math.round(clamp((T.scale - .35) / 1.35, 0, 1) * 100) : 0, sp = hand ? Math.round(clamp(T.scatter / 1.3, 0, 1) * 100) : 0;
-  $("bPinch").style.width = pp + "%"; $("bSpread").style.width = sp + "%";
-  setText($("vPinch"), pp + "%"); setText($("vSpread"), sp + "%");
-  if (landmarker) setText($("sub"), vstate === "speaking" ? "Speaking" : vstate === "listening" ? "Listening" : vstate === "thinking" ? "Thinking" : hand ? "Tracking" : "Active");
-}
-frame();
-</script>
-</body>
-</html>
+  ringShow = lerp(ringShow, mode === 0 ? 1 : 0, .08);   // orbit rings belong to the orb
