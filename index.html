@@ -354,4 +354,26 @@ function frame() {
   geo.attributes.position.needsUpdate = true;
   pMat.size = .022 * (1 + amp * .6);
   const gl = $("glow"); gl.style.opacity = Math.min(1, amp * 1.1).toFixed(2); gl.style.transform = `scale(${(1 + amp * .25).toFixed(3)})`;
-  ringShow = lerp(ringShow, mode === 0 ? 1 : 0, .08);   // orbit rings belong to the orb
+  ringShow = lerp(ringShow, mode === 0 ? 1 : 0, .08);   // orbit rings belong to the orb only
+  for (const r of rings) {
+    r.comet.material.opacity = .95 * ringShow;
+    r.line.scale.setScalar(S.scale * (1 + S.scatter * .25));
+    r.line.rotation.z += r.speed * .002 * (1 + amp * 3);
+    r.line.material.opacity = (.5 + amp * .4) * ringShow;
+    r.ph += dt * r.speed * 1.4 * (1 + amp * 2.5);
+    const a = r.ph;
+    r.comet.position.set(Math.cos(a) * r.rx, Math.sin(a) * r.ry, 0);
+  }
+  renderer.render(scene, camera);
+
+  setText($("stHand"), landmarker ? (hand ? "Tracking" : (noFeed ? "No camera feed" : "Searching")) : "Standby");
+  setText($("hint"), noFeed ? "The camera is not sending video. Close other apps or tabs that use the camera." : (landmarker && !hand && nowMs - startedAt > 4000) ? "Hold your hand 30 to 50 cm from the front camera, palm facing it, in good light." : (hand && nowMs - lastSwipe > 6000) ? "Swipe your hand up or down to change the animation" : "");
+  const pp = hand ? Math.round(clamp((T.scale - .35) / 1.35, 0, 1) * 100) : 0, sp = hand ? Math.round(clamp(T.scatter / 1.3, 0, 1) * 100) : 0;
+  $("bPinch").style.width = pp + "%"; $("bSpread").style.width = sp + "%";
+  setText($("vPinch"), pp + "%"); setText($("vSpread"), sp + "%");
+  if (landmarker) setText($("sub"), vstate === "speaking" ? "Speaking" : vstate === "listening" ? "Listening" : vstate === "thinking" ? "Thinking" : hand ? "Tracking" : "Active");
+}
+frame();
+</script>
+</body>
+</html>
