@@ -10,7 +10,7 @@
 html,body{margin:0;height:100%;overflow:hidden;color:#f3f4f7;font:12px -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 html{background:radial-gradient(90% 60% at 50% 42%,var(--bg) 0,#0a0507 55%,#030203 100%)}
 #gl,#fx{position:fixed;inset:0;width:100%;height:100%}
-/* the camera only feeds hand tracking, so it stays practically invisible */
+/* the camera is only used to scan an object, so it stays hidden until then */
 video{position:fixed;right:0;bottom:0;width:120px;height:90px;opacity:.02;pointer-events:none}
 .aiming video{left:16px;right:auto;top:96px;bottom:auto;width:calc(100% - 32px);height:calc(100% - 260px);opacity:1;object-fit:contain;border:1px solid var(--c);border-radius:16px;background:#000}
 .aiming #gl,.aiming #fx,.aiming #labels{visibility:hidden}
@@ -18,7 +18,6 @@ video{position:fixed;right:0;bottom:0;width:120px;height:90px;opacity:.02;pointe
 #fx{pointer-events:none}
 header{position:fixed;left:56px;right:56px;top:calc(env(safe-area-inset-top,0px) + 16px);text-align:center;font-weight:300;font-size:15px;letter-spacing:.55em;pointer-events:none;text-shadow:0 0 18px var(--c)}
 #msg{margin-top:8px;font-size:11px;letter-spacing:.08em;line-height:1.5;color:rgba(255,255,255,.7)}
-#hand{margin-top:4px;font-size:10px;opacity:.75;letter-spacing:.04em}
 #side{position:fixed;left:10px;top:calc(env(safe-area-inset-top,0px) + 96px);display:flex;flex-direction:column;gap:8px}
 #bottom{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}
 #info{max-height:30vh;overflow:auto;margin:0 6px 8px;text-align:center;line-height:1.5;font-size:13px;text-shadow:0 0 4px #000,0 0 8px #000}
@@ -47,13 +46,13 @@ body.hasmodel #hud{display:block}
 <canvas id="fx"></canvas>
 <div id="labels"></div>
 <div id="sweep"></div>
-<header>VISION<div id="msg">Starting camera</div><div id="hand"></div></header>
+<header>VISION<div id="msg">Touch to explore</div></header>
 <div id="side"><button id="back">BACK</button><button id="quiz">QUIZ</button><button id="cutBtn">CUT</button></div>
 <div id="bottom">
   <div id="info"></div>
   <nav>
     <button id="scan">SCAN</button><button id="mic">MIC</button><button id="ask">ASK</button><button id="learn">LEARN</button><button id="saved">SAVED</button>
-    <button id="apart">APART</button><button id="wear">PALM</button><button id="save">SAVE</button><button id="colour">COLOUR</button><button id="reset">RESET</button>
+    <button id="apart">APART</button><button id="sliceBtn">SLICE</button><button id="save">SAVE</button><button id="colour">COLOUR</button><button id="reset">RESET</button>
   </nav>
 </div>
 <div id="hud"><b>LIVE HOLOGRAM</b>
@@ -248,9 +247,9 @@ function clearModel() {
     modelGroup.remove(p.g);
     p.g.children.forEach(c => { c.geometry.dispose(); tinted.delete(c.material); c.material.dispose(); });
   }
-  pieces = modelData = selected = held = null; zoom = pieceZoom = 1; apart = false; learning = false; quiz = null;
+  pieces = modelData = selected = null; zoom = pieceZoom = 1; apart = false; learning = false; quiz = null;
   toggle("apart", false); clearLabels(); info("");
-  cut = null; cutMode = false; cutStroke = handStroke = null; toggle("cutBtn", false);
+  cut = null; cutMode = false; cutStroke = null; sliceMode = false; toggle("cutBtn", false); toggle("sliceBtn", false);
   $("back").style.display = "none"; $("quiz").style.display = "none"; $("cutBtn").style.display = "none"; document.body.classList.remove("hasmodel");
 }
 function build(data, isLearning = false) {
@@ -275,7 +274,7 @@ function build(data, isLearning = false) {
     return {g, home, away, skin, edges, mesh, sparkle, label, ry: r[1], rz: r[2], max: Math.max(...size),
       name: label.textContent, info: String(q.info || "").slice(0, 200)};
   });
-  model.pos.set(0, 0, 0); wear = false; toggle("wear", false);
+  model.pos.set(0, 0, 0);
   $("back").style.display = "block"; $("quiz").style.display = isLearning ? "block" : "none";
   $("hName").textContent = String(data.name || "Object").slice(0, 14).toUpperCase().replace(/\s+/g, "_");
   $("hParts").textContent = pieces.length; document.body.classList.add("hasmodel"); $("cutBtn").style.display = "block";
@@ -300,7 +299,7 @@ function pick(x, y) {                            // the piece at these scene coo
   return best;
 }
 function tapAt(x, y) {
-  if (!pieces) return;
+  if (!pieces || sliceMode) return;
   const best = pick(x, y);
   if (quiz) { answerQuiz(best); return; }
   if (best || selected) choose(best === selected ? null : best);
@@ -418,15 +417,11 @@ function showSaved() {
 }
 
 const model = {pos: V(0, 0, 0), yaw: .5, size: Math.min(innerWidth * .22, innerHeight * .11)};
-let wear = false, apart = false, front = true, spreadNow = 0, seen = [], grabbing = false, touchAt = null, pinch = null, twoPinch = null;
-let cut = null, cutMode = false, cutStroke = null, handStroke = null, cutFx = null, cutLock = false, cutWait = 0, twistPrev = null;
+let apart = false, touchAt = null;
+let cut = null, cutMode = false, cutStroke = null, cutFx = null, sliceMode = false, sl = .5, sliceTick = 0;
 const toggle = (id, on) => $(id).classList.toggle("on", on);
 
-function setApart(on) { held = null; apart = on; toggle("apart", on); if (!quiz) choose(null); }
-function setWear(on) {
-  if (on && pieces) clearModel();
-  wear = on; toggle("wear", on);
-}
+function setApart(on) { apart = on; toggle("apart", on); if (!quiz) choose(null); }
 function reset() { if (aiming) { endAim(); say("Scan cancelled", 1500); } model.pos.set(0, 0, 0); zoom = pieceZoom = 1; cut = null; setCutMode(false); setApart(false); }
 function back() {
   if (aiming) { endAim(); say("Scan cancelled", 1500); return; }
@@ -434,8 +429,9 @@ function back() {
   clearModel(); say("Vision core", 1500);
 }
 
-/* ---------- Cutting: two fingers (scissors) or the CUT button, swipe across the model ---------- */
+/* ---------- Cutting: press CUT, then swipe a finger across the model ---------- */
 function setCutMode(on) {
+  if (on && sliceMode) setSlice(false);
   cutMode = on; cutStroke = null; toggle("cutBtn", on);
   if (on) say("Drag one finger across the model to cut it", 4000);
 }
@@ -458,26 +454,11 @@ function tryCut(a, b) {
   if (dist > model.size * 1.2 * zoom * 1.4) { say("Swipe across the model to cut it", 2500); return false; }
   makeCut(a, b); return true;
 }
-const scissors = h => {                                          // index and middle up, ring and pinky curled
-  const far = (tip, pip) => h[0].distanceTo(h[tip]) > h[0].distanceTo(h[pip]) * 1.15;
-  const curled = (tip, pip) => h[0].distanceTo(h[tip]) < h[0].distanceTo(h[pip]) * 1.1;
-  return far(8, 6) && far(12, 10) && curled(16, 14) && curled(20, 18);
-};
-function scissorsStroke(h) {
-  const mid = h[8].clone().add(h[12]).multiplyScalar(.5), now = performance.now();
-  if (cutLock || now < cutWait) return;
-  if (!handStroke) handStroke = {a: mid.clone(), b: mid.clone()};
-  handStroke.b.copy(mid);
-  if (Math.hypot(mid.x - handStroke.a.x, mid.y - handStroke.a.y) > Math.max(110, innerWidth * .2)) {
-    if (tryCut(handStroke.a, handStroke.b)) { cutLock = true; cutWait = now + 1500; handStroke = null; }
-    else handStroke.a.copy(mid);
-  }
-}
 function drawCutFx(colour) {
   const at = q => [q.x + innerWidth / 2, innerHeight / 2 - q.y];
   fx.strokeStyle = colour; fx.lineCap = "round";
   fx.setLineDash([8, 8]); fx.lineWidth = 2; fx.globalAlpha = .8;
-  for (const st of [handStroke, cutStroke]) if (st) { fx.beginPath(); fx.moveTo(...at(st.a)); fx.lineTo(...at(st.b)); fx.stroke(); }
+  for (const st of [cutStroke]) if (st) { fx.beginPath(); fx.moveTo(...at(st.a)); fx.lineTo(...at(st.b)); fx.stroke(); }
   fx.setLineDash([]);
   if (!cutFx) return;
   const age = (performance.now() - cutFx.time) / 700;
@@ -489,7 +470,49 @@ function drawCutFx(colour) {
   fx.strokeStyle = "#fff"; fx.lineWidth = 2 * (1 - age) + .5; fx.stroke();
   fx.globalAlpha = 1;
 }
+/* ---------- Slice (estimated tomography): drag a finger up or down to move a scanning plane through the model ---------- */
+function setSlice(on) {
+  if (on && !pieces) { say("Open or scan a model first"); return; }
+  sliceMode = on; toggle("sliceBtn", on);
+  if (on) { cut = null; if (cutMode) setCutMode(false); if (selected) choose(null); sl = .5; setApart(false); say("Drag up or down to move the slice", 4000); sliceInfo(); }
+  else info("");
+}
+function sliceGeom() { const R = model.size * 1.2 * zoom * 1.15; return {R, y: model.pos.y + (sl - .5) * 2 * R}; }
+function sliceInfo() {                            // which parts the plane is passing through
+  if (!pieces) return;
+  const {y} = sliceGeom();
+  modelGroup.updateMatrixWorld(true);
+  const hit = pieces.filter(p => { p.g.getWorldPosition(world); return Math.abs(world.y - y) <= p.max * modelGroup.scale.x * p.g.scale.x * .5; }).map(p => p.name);
+  info("SLICE " + Math.round(sl * 100) + "% (estimated): " + (hit.length ? [...new Set(hit)].slice(0, 8).join(", ") : "no parts here"));
+}
+function drawSlice(colour) {
+  const {R, y} = sliceGeom(), cx = model.pos.x + innerWidth / 2, cy = innerHeight / 2 - y, rx = R * 1.15, ry = R * .3;
+  fx.save(); fx.strokeStyle = colour; fx.fillStyle = colour;
+  fx.globalAlpha = .1; fx.beginPath(); fx.ellipse(cx, cy, rx, ry, 0, 0, 7); fx.fill();
+  fx.globalAlpha = .9; fx.lineWidth = 2; fx.stroke();
+  fx.globalAlpha = .45; fx.lineWidth = 1; fx.beginPath(); fx.ellipse(cx, cy, rx * .66, ry * .66, 0, 0, 7); fx.stroke();
+  fx.beginPath(); fx.moveTo(cx - rx, cy); fx.lineTo(cx + rx, cy); fx.moveTo(cx, cy - ry); fx.lineTo(cx, cy + ry); fx.stroke();
+  fx.globalAlpha = 1; fx.font = "10px sans-serif"; fx.textAlign = "left"; fx.fillText(Math.round(sl * 100) + "%", Math.min(innerWidth - 30, cx + rx + 6), cy + 3);
+  fx.restore();
+}
+function drawOverlay() {
+  fx.clearRect(0, 0, innerWidth, innerHeight);
+  const colour = "#" + THEMES[theme][1].toString(16).padStart(6, "0");
+  drawCutFx(colour);
+  if (sliceMode && pieces) drawSlice(colour);
+}
 function renderScene() {
+  if (sliceMode && pieces) {
+    const {R, y} = sliceGeom(), th = Math.max(4, R * .035);
+    renderer.autoClear = false; renderer.clear();
+    modelGroup.visible = false; renderer.clippingPlanes = []; renderer.render(scene, camera);   // platform and dust
+    modelGroup.visible = true; const baseWas = base.visible; base.visible = false;
+    renderer.clippingPlanes = [new THREE.Plane(V(0, -1, 0), y)]; renderer.render(scene, camera);   // everything below the plane
+    renderer.clippingPlanes = [new THREE.Plane(V(0, 1, 0), -(y - th)), new THREE.Plane(V(0, -1, 0), y + th)];
+    renderer.render(scene, camera); renderer.render(scene, camera);                                // the bright slab
+    base.visible = baseWas; renderer.clippingPlanes = []; renderer.autoClear = true;
+    return;
+  }
   if (!cut || !pieces) { if (renderer.clippingPlanes.length) renderer.clippingPlanes = []; renderer.render(scene, camera); return; }
   cut.amount += (1 - cut.amount) * .1;
   modelGroup.updateMatrixWorld(true);
@@ -535,27 +558,21 @@ window.onScanResult = text => {
   catch (e) { say("Could not build a model. Try again with the object filling the view."); }
 };
 window.onScanError = text => { busy = false; $("sweep").style.display = "none"; say(String(text), 7000); };
-let aiming = false, switching = false;
-async function useCamera(useFront) {
-  front = useFront; seen = []; switching = true;
-  handleHands(); fx.clearRect(0, 0, innerWidth, innerHeight);
-  try { await openCamera(); return true; }
-  catch (e) { say("Could not open the camera"); return false; }
-  finally { switching = false; }
-}
+let aiming = false;
 function showAim(on) {
   aiming = on;
   document.body.classList.toggle("aiming", on);
   $("scan").textContent = on ? "CAPTURE" : "SCAN";
   toggle("scan", on);
 }
-async function endAim() { showAim(false); await useCamera(true); }
+function endAim() { showAim(false); closeCamera(); }
 async function scan() {
-  if (busy || switching) return;
+  if (busy) return;
   if (!app()) { say("Scanning works only inside the Vision app"); return; }
   if (!aiming) {                                  // first press: aim with the back camera
     showAim(true);
-    if (await useCamera(false)) say("Point at the object, then tap CAPTURE", 60000); else endAim();
+    try { await openCamera(); say("Point at the object, then tap CAPTURE", 60000); }
+    catch (e) { say("Could not open the camera"); endAim(); }
     return;
   }
   if (!video.videoWidth) { say("The camera is not ready yet"); return; }
@@ -594,6 +611,7 @@ window.onVoice = text => {
     else if (ml("ലാപ്ടോപ്", "ലാപ്\u200cടോപ്")) openLesson("Laptop");
     else if (ml("കമ്പ്യൂട്ടർ")) openLesson("Computer");
     else if (ml("സേവ്", "സൂക്ഷിക്ക")) saveModel();
+    else if (ml("സ്ലൈസ്", "ടോമോഗ്രഫി")) setSlice(!sliceMode);
     else ask(t);
     return;
   }
@@ -601,7 +619,7 @@ window.onVoice = text => {
   if (/^(what|how|why|explain|tell|where|which|who)\b/.test(t)) { if (named) choose(named); ask(t); }
   else if (has(t, "scan", "capture")) scan();
   else if (has(t, "cancel")) back();
-  else if (has(t, "cut", "slice")) { if (pieces) setCutMode(true); else say("Scan or open a model first"); }
+  else if (has(t, "cut")) { if (pieces) setCutMode(true); else say("Scan or open a model first"); }
   else if (has(t, "take apart", "separate", "explode", "break apart")) setApart(true);
   else if (has(t, "join", "assemble", "put together", "together", "combine")) { setApart(false); cut = null; }
   else if (has(t, "zoom in", "bigger", "expand", "enlarge")) { if (selected) pieceZoom = Math.min(3, pieceZoom * 1.35); else zoom = Math.min(3, zoom * 1.35); }
@@ -616,8 +634,7 @@ window.onVoice = text => {
   else if (has(t, "computer")) openLesson("Computer");
   else if (has(t, "saved")) showSaved();
   else if (has(t, "save")) saveModel();
-  else if (has(t, "wear", "palm")) setWear(true);
-  else if (has(t, "remove")) setWear(false);
+  else if (has(t, "slice", "tomography", "cross section")) setSlice(!sliceMode);
   else if (has(t, "colour", "color")) { const i = THEMES.findIndex(c => t.includes(c[0])); setTheme(i >= 0 ? i : theme + 1); }
   else if (THEMES.some(c => has(t, c[0]))) setTheme(THEMES.findIndex(c => has(t, c[0])));
   else if (named) choose(named);
@@ -631,7 +648,7 @@ $("ask").onclick = () => ask("What is this and how does it work?");
 $("learn").onclick = () => showPanel("LEARN", Object.keys(LESSONS).map(n => [n, () => openLesson(n)]));
 $("saved").onclick = showSaved;
 $("apart").onclick = () => setApart(!apart);
-$("wear").onclick = () => setWear(!wear);
+$("sliceBtn").onclick = () => setSlice(!sliceMode);
 $("save").onclick = saveModel;
 $("colour").onclick = () => { setTheme(theme + 1); beep(500, 800); };
 $("reset").onclick = reset;
@@ -660,6 +677,7 @@ addEventListener("pointermove", e => {
   }
   if (cutMode) { if (cutStroke) cutStroke.b.copy(sc(e)); return; }
   if (!touchAt) return;
+  if (sliceMode) { sl = Math.min(1, Math.max(0, sl - (e.clientY - touchAt.y) / (2 * sliceGeom().R))); model.yaw += (e.clientX - touchAt.x) * .012; touchAt = {x: e.clientX, y: e.clientY}; return; }
   model.yaw += (e.clientX - touchAt.x) * .012; model.pos.y -= e.clientY - touchAt.y;
   touchAt = {x: e.clientX, y: e.clientY};
 });
@@ -677,215 +695,25 @@ function scaleBy(k) {
   if (selected) pieceZoom = Math.min(3, Math.max(.4, pieceZoom * k)); else zoom = Math.min(3, Math.max(.4, zoom * k));
 }
 
-/* ---------- Camera and hand tracking ---------- */
-let detectCost = 0, stream = null, landmarker = null, lastVT = -1, lastDetect = 0, lastFrameAt = 0, restarting = false, failures = 0, loading = "Loading hand tracking";
+/* ---------- Camera: only used to scan an object ---------- */
+let stream = null;
+function closeCamera() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; }
 async function openCamera() {
-  if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: front ? "user" : "environment", width: {ideal: front ? 480 : 1280}, height: {ideal: front ? 360 : 960}}, audio: false});
-  video.srcObject = stream;
-  video.style.transform = "none";
+  closeCamera();
+  stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: "environment", width: {ideal: 1280}, height: {ideal: 960}}, audio: false});
+  video.srcObject = stream; video.style.transform = "none";
   await video.play();
-  lastFrameAt = performance.now();
-}
-async function start() {
-  try { await openCamera(); }
-  catch (e) { loading = "Camera blocked. Allow the camera, then reopen."; msg(loading); return; }
-  try {
-    const {HandLandmarker, FilesetResolver} = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14");
-    const fs = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-    // CPU mode: the GPU mode can load without errors in a WebView and then never find a hand
-    landmarker = await HandLandmarker.createFromOptions(fs, {
-      baseOptions: {modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "CPU"},
-      runningMode: "VIDEO", numHands: 2, minHandDetectionConfidence: .4, minHandPresenceConfidence: .4, minTrackingConfidence: .4
-    });
-    loading = "";
-  } catch (e) {
-    loading = "Hand tracking did not load. Check internet and reopen.";
-    $("hand").textContent = String(e && e.message || e).slice(0, 90);
-  }
-}
-
-/* Camera point (0..1) to screen pixels, matching the cropped, mirrored video. */
-function toScreen(p) {
-  const vw = video.videoWidth || 480, vh = video.videoHeight || 640, s = Math.max(innerWidth / vw, innerHeight / vh);
-  const x = (p.x - .5) * vw * s;
-  return V(front ? -x : x, -(p.y - .5) * vh * s, -p.z * vw * s);
-}
-const BONES = [[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
-function drawHands() {                            // shows that your hand is being tracked
-  fx.clearRect(0, 0, innerWidth, innerHeight);
-  const colour = "#" + THEMES[theme][1].toString(16).padStart(6, "0");
-  drawCutFx(colour);
-  const at = q => [q.x + innerWidth / 2, innerHeight / 2 - q.y];
-  const passing = held ? (performance.now() - held.passed) / 700 : 1;
-  if (passing < 1) {                               // stream of light from the old hand to the new one
-    fx.fillStyle = colour;
-    for (let n = 0; n < 18; n++) {
-      const k = Math.min(1, Math.max(0, passing * 1.7 - n * .04)), q = held.from.clone().lerp(held.at, k);
-      q.y += Math.sin(k * Math.PI) * 40;
-      fx.globalAlpha = (1 - passing) * (1 - n / 20);
-      fx.beginPath(); fx.arc(...at(q), 7 - n * .3, 0, 7); fx.fill();
-    }
-    fx.globalAlpha = 1;
-  }
-}
-/* ---------- A piece in your hand: pinch it to carry it, open the hand to rest it on your palm ---------- */
-let held = null, waitRelease = false;
-function dropPiece() { held = null; info(""); beep(500, 200, .2); }
-const apartFrom = (h, at) => h[9].distanceTo(at);
-const palmSize = h => h[0].distanceTo(h[9]) || 1;
-const handAngle = h => Math.atan2(h[9].y - h[0].y, h[9].x - h[0].x) - Math.PI / 2;
-function takePiece(p, h, at) {
-  held = {p, onPalm: false, at: at.clone(), hand: h[9].clone(), armed: false, palmArmed: false, passed: -1e9, from: at.clone(), palm: palmSize(h), angle: handAngle(h), seen: performance.now()};
-  selected = null; pinch = null; grabbing = false;
-  info(p.name.toUpperCase() + (p.info ? ": " + p.info : ""));
-  beep(500, 1300, .2);
-}
-/* The other hand takes the piece: by pinching it, or by offering an open palm when it rests on yours. */
-function handOver(h, pinching) {
-  const mid = h[4].clone().add(h[8]).multiplyScalar(.5);
-  held.from.copy(held.at); held.passed = performance.now();
-  held.hand.copy(h[9]); held.armed = false; held.palmArmed = false;
-  held.onPalm = !pinching;
-  if (pinching) held.at.copy(mid);
-  else { held.at.copy(h[0]).add(h[9]).multiplyScalar(.5); held.at.y += palmSize(h) * .9; }
-  beep(700, 1500, .25);
-  if (navigator.vibrate) navigator.vibrate(30);
-}
-function carry(pinched) {
-  // the holding hand is the one closest to where it was a moment ago
-  let i = 0;
-  seen.forEach((h, n) => { if (apartFrom(h, held.hand) < apartFrom(seen[i], held.hand)) i = n; });
-  const h = seen[i], palm = palmSize(h);
-  if (apartFrom(h, held.hand) > palm * 3.5) return;         // that is a different hand; wait for the holder
-
-  const other = seen.length > 1 ? seen[1 - i] : null;
-  if (other) {
-    const size = palmSize(other), mid = other[4].clone().add(other[8]).multiplyScalar(.5);
-    const pinching = other[4].distanceTo(other[8]) < size * .45;
-    const offered = other[0].clone().add(other[9]).multiplyScalar(.5); offered.y += size * .9;
-    const ready = performance.now() - held.passed > 600;
-    // it must have been open, or away, since the last pass, so the piece does not bounce back
-    if (!pinching) held.armed = true;
-    if (offered.distanceTo(held.at) > size * 2) held.palmArmed = true;
-    if (ready && held.armed && pinching && mid.distanceTo(held.at) < size * 2) { handOver(other, true); return; }
-    if (ready && held.palmArmed && !pinching && held.onPalm && !pinched[i] && offered.distanceTo(held.at) < size) { handOver(other, false); return; }
-  } else { held.armed = true; held.palmArmed = true; }
-
-  held.hand.copy(h[9]);
-  held.seen = performance.now(); held.palm = palm; held.angle = handAngle(h);
-  const mid = h[4].clone().add(h[8]).multiplyScalar(.5);
-  if (pinched[i]) {
-    if (held.onPalm && mid.distanceTo(held.at) > palm * 1.8) {
-      // just after a pass the old hand may still be pinching: ignore it
-      if (performance.now() - held.passed < 900) return;
-      waitRelease = true; dropPiece(); return;
-    }
-    held.onPalm = false; held.at.copy(mid);
-  } else {
-    held.onPalm = true;
-    held.at.copy(h[0]).add(h[9]).multiplyScalar(.5); held.at.y += palm * .9;
-  }
-}
-
-/* Quick pinch = pick a piece, hold = move, two pinches = resize, two open hands apart = separate. */
-function handleHands() {
-  if (wear || !seen.length) { pinch = twoPinch = null; grabbing = false; spreadNow = 0; handStroke = null; cutLock = false; twistPrev = null; return; }
-  if (!held && !waitRelease && !selected && !quiz && pieces) {   // scissors: swipe two fingers across the model
-    const sc = seen.findIndex(scissors);
-    if (sc >= 0) { scissorsStroke(seen[sc]); pinch = twoPinch = null; grabbing = false; spreadNow = 0; twistPrev = null; return; }
-  }
-  handStroke = null; cutLock = false;
-  const was = !!(pinch || twoPinch || (held && !held.onPalm));
-  const pinched = seen.map(h => h[4].distanceTo(h[8]) < (h[0].distanceTo(h[9]) || 1) * (was ? .65 : .42));
-  const mid = h => h[4].clone().add(h[8]).multiplyScalar(.5), now = performance.now();
-  if (waitRelease) { if (!pinched.some(Boolean)) waitRelease = false; return; }
-  if (held) { spreadNow = 0; carry(pinched); return; }
-  if (seen.length > 1 && pinched[0] && pinched[1]) {
-    const d = mid(seen[0]).distanceTo(mid(seen[1])) || 1;
-    if (!twoPinch) twoPinch = {d, zoom: selected ? pieceZoom : zoom};
-    const z = Math.min(3, Math.max(.4, twoPinch.zoom * d / twoPinch.d));
-    if (selected) pieceZoom = z; else zoom = z;
-    pinch = null; grabbing = false; spreadNow = 0; return;
-  }
-  if (twoPinch) { if (!pinched.some(Boolean)) twoPinch = null; return; }
-  spreadNow = seen.length > 1 && !pinched.some(Boolean) ? Math.min(1, Math.max(0, (Math.abs(seen[0][9].x - seen[1][9].x) / innerWidth - .35) * 2.2)) : 0;
-  const i = pinched.indexOf(true);
-  if (i >= 0) {
-    twistPrev = null;
-    const at = mid(seen[i]);
-    if (!pinch) {
-      // a piece can be taken when the model is apart, or when it is the zoomed piece
-      const under = quiz ? null : pick(at.x, at.y);
-      const piece = under && (selected ? under === selected : explode > .5) ? under : null;
-      pinch = {at: at.clone(), last: at.clone(), time: now, offset: model.pos.clone().sub(at), moved: false, piece}; beep(800, 800, .05);
-    }
-    pinch.last.copy(at);
-    if (Math.hypot(at.x - pinch.at.x, at.y - pinch.at.y) > 40) pinch.moved = true;
-    if (pinch.piece) {
-      if (pinch.moved || now - pinch.time > 450) takePiece(pinch.piece, seen[i], at);
-    } else if (pinch.moved && !selected) {
-      grabbing = true;
-      const goal = at.clone().add(pinch.offset); model.yaw += (goal.x - model.pos.x) * .008; model.pos.lerp(goal, .45); model.pos.z = 0;
-    }
-  } else {
-    if (pinch && !pinch.moved && now - pinch.time < 700) tapAt(pinch.at.x, pinch.at.y);
-    pinch = null; grabbing = false;
-    if (seen.length === 1 && !held) twist(seen[0]); else twistPrev = null;
-  }
-}
-let twistPrevAngle = 0;
-function twist(h) {                              // turn your open hand like a dial to turn the hologram
-  const a = handAngle(h);
-  if (twistPrev !== null) {
-    const d = Math.atan2(Math.sin(a - twistPrevAngle), Math.cos(a - twistPrevAngle));
-    if (Math.abs(d) > .03 && Math.abs(d) < .6) model.yaw -= d * 2;
-  }
-  twistPrev = true; twistPrevAngle = a;
-}
-function track(now) {
-  if (stream && !restarting && !document.hidden) {
-    if (video.currentTime !== lastVT) lastFrameAt = now;
-    else if (now - lastFrameAt > 3500) {          // camera went quiet: reconnect
-      restarting = true; openCamera().catch(() => {}).finally(() => { restarting = false; lastFrameAt = performance.now(); });
-    }
-  }
-  if (!landmarker || aiming || switching || video.readyState < 2 || video.currentTime === lastVT || now - lastDetect < Math.max(40, detectCost * 1.4)) return;
-  lastVT = video.currentTime; lastDetect = now;
-  try {
-    const began = performance.now();
-    seen = (landmarker.detectForVideo(video, now).landmarks || []).map(h => h.map(toScreen));
-    detectCost = performance.now() - began;
-    failures = 0;
-    $("hand").textContent = seen.length ? "HAND TRACKED: " + seen.length : "NO HAND IN VIEW";
-  } catch (e) {
-    seen = []; failures++;
-    if (failures > 10) $("hand").textContent = "TRACKING ERROR: " + String(e && e.message || e).slice(0, 80);
-  }
-  handleHands();
 }
 
 /* ---------- Render loop ---------- */
 let explode = 0;
-const palmAt = V();
 function drawModel(unit) {
   const scale = unit * 1.2 * zoom;
   modelGroup.position.set(model.pos.x, model.pos.y, 0);
   modelGroup.rotation.set(num(modelData.tilt, .3, 0, 1), selected ? modelGroup.rotation.y : model.yaw, 0);
   modelGroup.scale.setScalar(scale);
   const undo = modelGroup.quaternion.clone().invert();
-  if (held && performance.now() - held.seen > 900) dropPiece();     // hand left the view
   for (const p of pieces) {
-    if (held && held.p === p) {
-      const goal = V(held.at.x - model.pos.x, held.at.y - model.pos.y, 0).applyQuaternion(undo).divideScalar(scale);
-      // move gently while it is passing from one hand to the other
-      p.g.position.lerp(goal, performance.now() - held.passed < 500 ? .13 : .4);
-      const s = Math.min(7, Math.max(.8, held.palm * 1.7 / (p.max * scale)));
-      p.g.scale.setScalar(p.g.scale.x + (s - p.g.scale.x) * .2);
-      p.g.rotation.y += .015; p.g.rotation.z = held.angle;
-      p.skin.material.uniforms.opacity.value = .7; p.edges.material.opacity = 1; p.mesh.material.opacity = .6; p.sparkle.material.opacity = 1;
-      continue;
-    }
     p.g.rotation.z = p.rz;
     const chosen = p === selected;
     const goal = chosen ? V(-model.pos.x, -model.pos.y, 0).applyQuaternion(undo).divideScalar(scale)
@@ -902,7 +730,7 @@ function drawModel(unit) {
   }
 }
 function drawLabels() {
-  const show = pieces && !quiz && !selected && !held && explode > .6;
+  const show = pieces && !quiz && !selected && explode > .6;
   if (pieces) modelGroup.updateMatrixWorld(true);
   const used = [];
   for (const p of pieces || []) {
@@ -918,47 +746,33 @@ function drawLabels() {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const t = now / 1000;
+  const t = now / 1000, unit = model.size;
   clockU.value = t % 1000;
-  track(now); drawHands();
-  const worn = wear && seen.length > 0, unit = model.size;
-  if (!worn && !grabbing && !touchAt && !selected && !held) model.yaw += .004;
-  explode += ((apart ? 1 : spreadNow) - explode) * .1;
+  drawOverlay();
+  if (!touchAt && !selected && !sliceMode) model.yaw += .004;
+  explode += ((apart ? 1 : 0) - explode) * .1;
   const showCore = !pieces;
   core.visible = showCore; modelGroup.visible = !showCore;
-  if (showCore) {
-    let size = unit * zoom;
-    const at = V(model.pos.x, model.pos.y + Math.sin(t * 1.5) * 6, 0);
-    if (worn) {                                    // rest the core above your palm
-      const h = seen[0], palm = h[0].distanceTo(h[9]);
-      size = Math.max(25, palm * .65);
-      at.copy(h[0]).add(h[9]).multiplyScalar(.5); at.y += palm * 1.2; at.z = 0;
-    }
-    if (!wear || worn) palmAt.lerp(at, palmAt.length() ? .3 : 1);
-    drawCore(t, size, worn ? palmAt : at, explode);
-  } else drawModel(unit);
+  if (showCore) drawCore(t, unit * zoom, V(model.pos.x, model.pos.y + Math.sin(t * 1.5) * 6, 0), explode);
+  else drawModel(unit);
 
-  base.visible = !worn;
   base.position.set(model.pos.x, model.pos.y - unit * zoom * (pieces ? 1.75 : 1.9), 0);
   base.rotation.set(.3, model.yaw, 0);
   base.scale.setScalar(unit * Math.min(1.4, zoom));
   dustStart.forEach((p, i) => dustGeometry.attributes.position.setY(i, (p.y + t * (.15 + (i % 5) * .05)) % 3));
   dustGeometry.attributes.position.needsUpdate = true;
   drawLabels();
+  if (sliceMode && pieces && now - sliceTick > 200) { sliceTick = now; sliceInfo(); }
   renderScene();
 
   if (performance.now() < noticeUntil) msg(notice);
-  else if (loading) msg(loading);
-  else if (wear) msg(worn ? "Core on your palm" : "Show your open palm");
-  else if (grabbing) msg("Holding. Open your fingers to let go");
-  else if (held) msg(held.onPalm ? held.p.name + " on your palm. Pass it, or pinch away to put it back" : "Holding " + held.p.name + ". Pinch it with your other hand to pass it");
-  else if (selected) msg("Quick pinch or tap again to go back");
-  else if (pieces) msg(explode > .5 ? "Pinch and hold a piece to take it" : "Quick pinch or tap a piece");
-  else msg(seen.length ? "Pinch and hold to move the model" : "Show your hand to the camera");
+  else if (sliceMode) msg("Drag up or down to move the slice. Drag sideways to turn");
+  else if (selected) msg("Tap again to go back");
+  else if (pieces) msg(explode > .5 ? "Tap a part to look at it" : "Tap a part, or press APART");
+  else msg("Drag to turn. Press SCAN to scan an object");
 }
 setTheme(theme);
 requestAnimationFrame(frame);
-start();
 </script>
 </body>
 </html>
