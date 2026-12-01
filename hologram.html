@@ -48,7 +48,7 @@ body.hasmodel #hud{display:block}
 <div id="labels"></div>
 <div id="sweep"></div>
 <header>VISION<div id="msg">Starting camera</div><div id="hand"></div></header>
-<div id="side"><button id="back">BACK</button><button id="quiz">QUIZ</button></div>
+<div id="side"><button id="back">BACK</button><button id="quiz">QUIZ</button><button id="cutBtn">CUT</button></div>
 <div id="bottom">
   <div id="info"></div>
   <nav>
@@ -105,15 +105,20 @@ const clockU = {value: 0}, tinted = new Set();
 let theme = 0;
 try { const saved = localStorage.getItem("visionHoloTheme"); theme = saved === null ? 1 : (parseInt(saved, 10) || 0) % THEMES.length; } catch (e) {}
 const VERT = `varying vec3 vN; varying float vY;
+#include <clipping_planes_pars_vertex>
 void main(){
   vN = normalize(normalMatrix * normal);
   vec4 w = modelMatrix * vec4(position, 1.0); vY = w.y;
-  gl_Position = projectionMatrix * viewMatrix * w;
+  vec4 mvPosition = viewMatrix * w;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <clipping_planes_vertex>
 }`;
 // bright rim, soft light from the top left, fine scan lines, a travelling band and a slight flicker
 const FRAG = `uniform vec3 color; uniform float opacity; uniform float time;
 varying vec3 vN; varying float vY;
+#include <clipping_planes_pars_fragment>
 void main(){
+  #include <clipping_planes_fragment>
   vec3 n = normalize(vN);
   float rim = pow(1.0 - abs(n.z), 2.0);
   float light = max(dot(n, normalize(vec3(-0.4, 0.6, 0.7))), 0.0);
@@ -125,7 +130,7 @@ void main(){
 }`;
 function holo(opacity = 1) {
   const m = new THREE.ShaderMaterial({uniforms: {color: {value: new THREE.Color(THEMES[theme][1])}, opacity: {value: opacity}, time: clockU},
-    vertexShader: VERT, fragmentShader: FRAG, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending});
+    vertexShader: VERT, fragmentShader: FRAG, clipping: true, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending});
   tinted.add(m); return m;
 }
 function tint(material) { tinted.add(material); return material; }
@@ -216,7 +221,10 @@ const modelGroup = new THREE.Group(); scene.add(modelGroup);
 let pieces = null, modelData = null, selected = null, zoom = 1, pieceZoom = 1, learning = false;
 const num = (v, d, lo, hi) => Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d;
 const vec = (a, d, lo, hi) => [0, 1, 2].map(i => num(Array.isArray(a) ? a[i] : d, d, lo, hi));
+const SHAPE_ALIAS = {capsule: "sphere", ellipsoid: "sphere", ball: "sphere", ring: "torus", disc: "cylinder", disk: "cylinder", prism: "wedge",
+  hemisphere: "dome", cube: "box", rectangle: "box", plate: "box", pipe: "tube", triangle: "wedge"};
 function geometry(shape, s) {                    // fits inside a box of size s
+  shape = SHAPE_ALIAS[shape] || shape;
   let g;
   const k = i => Math.min(6, Math.max(1, Math.round(s[i] * 5)));   // more mesh lines on bigger pieces
   if (shape === "sphere") g = new THREE.SphereGeometry(.5, 22, 15);
@@ -225,6 +233,8 @@ function geometry(shape, s) {                    // fits inside a box of size s
   else if (shape === "tube") g = new THREE.CylinderGeometry(.5, .5, 1, 22, k(1), true);
   else if (shape === "cone") g = new THREE.ConeGeometry(.5, 1, 22, k(1));
   else if (shape === "torus") g = new THREE.TorusGeometry(.38, .12, 10, 32);
+  else if (shape === "pyramid") { g = new THREE.ConeGeometry(.5, 1, 4, k(1)); g.rotateY(Math.PI / 4); }
+  else if (shape === "wedge") { g = new THREE.CylinderGeometry(.5, .5, 1, 3, k(1)); g.rotateX(Math.PI / 2); }
   else g = new THREE.BoxGeometry(1, 1, 1, k(0), k(1), k(2));
   if (shape === "torus") g.scale(s[0], s[1], s[2] * 4);
   else if (shape === "dome") g.scale(s[0], s[1] * 2, s[2]);
@@ -240,7 +250,8 @@ function clearModel() {
   }
   pieces = modelData = selected = held = null; zoom = pieceZoom = 1; apart = false; learning = false; quiz = null;
   toggle("apart", false); clearLabels(); info("");
-  $("back").style.display = "none"; $("quiz").style.display = "none"; document.body.classList.remove("hasmodel");
+  cut = null; cutMode = false; cutStroke = handStroke = null; toggle("cutBtn", false);
+  $("back").style.display = "none"; $("quiz").style.display = "none"; $("cutBtn").style.display = "none"; document.body.classList.remove("hasmodel");
 }
 function build(data, isLearning = false) {
   const list = (data && Array.isArray(data.parts) ? data.parts : []).slice(0, 30);
@@ -267,7 +278,7 @@ function build(data, isLearning = false) {
   model.pos.set(0, 0, 0); wear = false; toggle("wear", false);
   $("back").style.display = "block"; $("quiz").style.display = isLearning ? "block" : "none";
   $("hName").textContent = String(data.name || "Object").slice(0, 14).toUpperCase().replace(/\s+/g, "_");
-  $("hParts").textContent = pieces.length; document.body.classList.add("hasmodel");
+  $("hParts").textContent = pieces.length; document.body.classList.add("hasmodel"); $("cutBtn").style.display = "block";
   beep(220, 880, .5);
   say(String(data.name || "Object").slice(0, 40).toUpperCase() + ": " + pieces.length + " pieces", 5000);
 }
@@ -408,6 +419,7 @@ function showSaved() {
 
 const model = {pos: V(0, 0, 0), yaw: .5, size: Math.min(innerWidth * .22, innerHeight * .11)};
 let wear = false, apart = false, front = true, spreadNow = 0, seen = [], grabbing = false, touchAt = null, pinch = null, twoPinch = null;
+let cut = null, cutMode = false, cutStroke = null, handStroke = null, cutFx = null, cutLock = false, cutWait = 0, twistPrev = null;
 const toggle = (id, on) => $(id).classList.toggle("on", on);
 
 function setApart(on) { held = null; apart = on; toggle("apart", on); if (!quiz) choose(null); }
@@ -415,16 +427,102 @@ function setWear(on) {
   if (on && pieces) clearModel();
   wear = on; toggle("wear", on);
 }
-function reset() { if (aiming) { endAim(); say("Scan cancelled", 1500); } model.pos.set(0, 0, 0); zoom = pieceZoom = 1; setApart(false); }
+function reset() { if (aiming) { endAim(); say("Scan cancelled", 1500); } model.pos.set(0, 0, 0); zoom = pieceZoom = 1; cut = null; setCutMode(false); setApart(false); }
 function back() {
   if (aiming) { endAim(); say("Scan cancelled", 1500); return; }
   if (selected) { choose(null); return; }
   clearModel(); say("Vision core", 1500);
 }
 
+/* ---------- Cutting: two fingers (scissors) or the CUT button, swipe across the model ---------- */
+function setCutMode(on) {
+  cutMode = on; cutStroke = null; toggle("cutBtn", on);
+  if (on) say("Drag one finger across the model to cut it", 4000);
+}
+function makeCut(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+  const n = V(-dy / len, dx / len, 0);                          // normal of the swipe line, in screen space
+  const world = new THREE.Plane(n, -n.dot(V(a.x, a.y, 0)));
+  modelGroup.updateMatrixWorld(true);
+  const local = world.clone().applyMatrix4(new THREE.Matrix4().copy(modelGroup.matrixWorld).invert());
+  cut = {local, dir: n.clone(), amount: 0};                      // the cut stays fixed on the model as it turns
+  cutFx = {a: a.clone(), b: b.clone(), time: performance.now()};
+  beep(1500, 250, .3); if (navigator.vibrate) navigator.vibrate(40);
+  say("Cut! Press RESET to join it again", 4000); info("");
+}
+function tryCut(a, b) {
+  if (!pieces || selected) return false;
+  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+  if (len < 40) return false;
+  const dist = Math.abs(dx * (model.pos.y - a.y) - dy * (model.pos.x - a.x)) / len;
+  if (dist > model.size * 1.2 * zoom * 1.4) { say("Swipe across the model to cut it", 2500); return false; }
+  makeCut(a, b); return true;
+}
+const scissors = h => {                                          // index and middle up, ring and pinky curled
+  const far = (tip, pip) => h[0].distanceTo(h[tip]) > h[0].distanceTo(h[pip]) * 1.15;
+  const curled = (tip, pip) => h[0].distanceTo(h[tip]) < h[0].distanceTo(h[pip]) * 1.1;
+  return far(8, 6) && far(12, 10) && curled(16, 14) && curled(20, 18);
+};
+function scissorsStroke(h) {
+  const mid = h[8].clone().add(h[12]).multiplyScalar(.5), now = performance.now();
+  if (cutLock || now < cutWait) return;
+  if (!handStroke) handStroke = {a: mid.clone(), b: mid.clone()};
+  handStroke.b.copy(mid);
+  if (Math.hypot(mid.x - handStroke.a.x, mid.y - handStroke.a.y) > Math.max(110, innerWidth * .2)) {
+    if (tryCut(handStroke.a, handStroke.b)) { cutLock = true; cutWait = now + 1500; handStroke = null; }
+    else handStroke.a.copy(mid);
+  }
+}
+function drawCutFx(colour) {
+  const at = q => [q.x + innerWidth / 2, innerHeight / 2 - q.y];
+  fx.strokeStyle = colour; fx.lineCap = "round";
+  fx.setLineDash([8, 8]); fx.lineWidth = 2; fx.globalAlpha = .8;
+  for (const st of [handStroke, cutStroke]) if (st) { fx.beginPath(); fx.moveTo(...at(st.a)); fx.lineTo(...at(st.b)); fx.stroke(); }
+  fx.setLineDash([]);
+  if (!cutFx) return;
+  const age = (performance.now() - cutFx.time) / 700;
+  if (age >= 1) { cutFx = null; return; }
+  const dx = cutFx.b.x - cutFx.a.x, dy = cutFx.b.y - cutFx.a.y, a = at(cutFx.a), b = at(cutFx.b);
+  fx.globalAlpha = 1 - age;
+  fx.beginPath(); fx.moveTo(a[0] - dx * .4, a[1] + dy * .4); fx.lineTo(b[0] + dx * .4, b[1] - dy * .4);
+  fx.lineWidth = 8 * (1 - age) + 1; fx.stroke();
+  fx.strokeStyle = "#fff"; fx.lineWidth = 2 * (1 - age) + .5; fx.stroke();
+  fx.globalAlpha = 1;
+}
+function renderScene() {
+  if (!cut || !pieces) { if (renderer.clippingPlanes.length) renderer.clippingPlanes = []; renderer.render(scene, camera); return; }
+  cut.amount += (1 - cut.amount) * .1;
+  modelGroup.updateMatrixWorld(true);
+  const pl = cut.local.clone().applyMatrix4(modelGroup.matrixWorld), n = pl.normal, c = pl.constant;
+  const sep = cut.amount * (model.size * .14 + 8), home = modelGroup.position.clone(), baseWas = base.visible;
+  renderer.autoClear = false; renderer.clear();
+  modelGroup.visible = false; renderer.clippingPlanes = []; renderer.render(scene, camera);   // platform and dust
+  modelGroup.visible = true; base.visible = false;
+  for (const side of [1, -1]) {                                   // the two halves, each clipped on its own side
+    const o = cut.dir.clone().multiplyScalar(side * sep);
+    modelGroup.position.copy(home).add(o);
+    renderer.clippingPlanes = [side > 0 ? new THREE.Plane(n.clone(), c - n.dot(o)) : new THREE.Plane(n.clone().negate(), n.dot(o) - c)];
+    renderer.render(scene, camera);
+  }
+  modelGroup.position.copy(home); base.visible = baseWas; renderer.clippingPlanes = []; renderer.autoClear = true;
+}
+
 /* ---------- Scan, ask and voice (these need the Vision app) ---------- */
 let busy = false;
 const app = () => window.VisionHolo;
+function fitScan(data) {                          // scale the scan to fill the view and centre it
+  const list = (Array.isArray(data.parts) ? data.parts : []).filter(q => q && typeof q === "object");
+  if (!list.length) return data;
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  for (const q of list) {
+    const p = vec(q.pos, 0, -4, 4), z = vec(q.size, .4, .03, 4);
+    for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i] - z[i] / 2); hi[i] = Math.max(hi[i], p[i] + z[i] / 2); }
+  }
+  const centre = lo.map((v, i) => (v + hi[i]) / 2), longest = Math.max(...hi.map((v, i) => v - lo[i])) || 1, k = Math.min(3, 2 / longest);
+  const move = a => vec(a, 0, -4, 4).map((v, i) => (v - centre[i]) * k);
+  return {...data, parts: list.map(q => ({...q, pos: move(q.pos), size: vec(q.size, .4, .03, 4).map(v => v * k),
+    out: Array.isArray(q.out) ? vec(q.out, 0, -4, 4).map(v => v * k) : undefined}))};
+}
 window.onScanResult = text => {
   busy = false; $("sweep").style.display = "none";
   try {
@@ -432,7 +530,7 @@ window.onScanResult = text => {
     // laptops get the detailed built-in model instead of the rough estimate
     if (/laptop|macbook|chromebook|notebook computer/i.test(name) && !/bag|charger|stand|sleeve|cooler|adapter/i.test(name)) {
       build(LESSONS.Laptop); say("Laptop found: showing a typical laptop. Press APART", 7000);
-    } else build(data);
+    } else build(fitScan(data));
   }
   catch (e) { say("Could not build a model. Try again with the object filling the view."); }
 };
@@ -475,17 +573,37 @@ function ask(question) {
   app().ask(question, subject);
 }
 window.onAnswer = text => info(String(text));
-window.onVoiceState = on => { toggle("mic", !!on); if (on) say("Listening. Say: scan, take apart, zoom in", 4000); };
+window.onVoiceState = on => { toggle("mic", !!on); if (on) say("Listening in English or Malayalam. Say: scan, cut, take apart", 4000); };
 const has = (t, ...words) => words.some(w => new RegExp("\\b" + w + "\\b").test(t));
 window.onVoice = text => {
   const t = String(text).toLowerCase().trim();
   say("Heard: " + t, 3000);
+  if (/[\u0D00-\u0D7F]/.test(t)) {                // Malayalam: commands first, anything else is a question
+    const ml = (...w) => w.some(x => t.includes(x));
+    if (ml("സ്കാൻ", "സ്കാന്\u200d", "സ്കാന്")) scan();
+    else if (ml("മുറിക്ക", "കട്ട്")) { if (pieces) setCutMode(true); else say("ആദ്യം ഒരു മോഡൽ തുറക്കൂ"); }
+    else if (ml("വേർപെടുത്ത", "വേര്\u200dപെടുത്ത", "പിരിക്ക", "വേർതിരിക്ക")) setApart(true);
+    else if (ml("യോജിപ്പിക്ക", "ചേർക്ക", "ചേര്\u200dക്ക")) { setApart(false); cut = null; }
+    else if (ml("വലുതാക്ക", "സൂം ഇൻ")) { if (selected) pieceZoom = Math.min(3, pieceZoom * 1.35); else zoom = Math.min(3, zoom * 1.35); }
+    else if (ml("ചെറുതാക്ക", "സൂം ഔട്ട്")) { if (selected) pieceZoom = Math.max(.4, pieceZoom / 1.35); else zoom = Math.max(.4, zoom / 1.35); }
+    else if (ml("റീസെറ്റ്")) reset();
+    else if (ml("തിരികെ", "പിന്നോട്ട്", "ബാക്ക്")) back();
+    else if (ml("ക്വിസ്")) startQuiz();
+    else if (ml("ഹൃദയം")) openLesson("Heart");
+    else if (ml("സൗരയൂഥം", "ഗ്രഹങ്ങൾ")) openLesson("Solar system");
+    else if (ml("ലാപ്ടോപ്", "ലാപ്\u200cടോപ്")) openLesson("Laptop");
+    else if (ml("കമ്പ്യൂട്ടർ")) openLesson("Computer");
+    else if (ml("സേവ്", "സൂക്ഷിക്ക")) saveModel();
+    else ask(t);
+    return;
+  }
   const named = pieces && pieces.find(p => t.includes(p.name.toLowerCase()));
   if (/^(what|how|why|explain|tell|where|which|who)\b/.test(t)) { if (named) choose(named); ask(t); }
   else if (has(t, "scan", "capture")) scan();
   else if (has(t, "cancel")) back();
+  else if (has(t, "cut", "slice")) { if (pieces) setCutMode(true); else say("Scan or open a model first"); }
   else if (has(t, "take apart", "separate", "explode", "break apart")) setApart(true);
-  else if (has(t, "join", "assemble", "put together", "together", "combine")) setApart(false);
+  else if (has(t, "join", "assemble", "put together", "together", "combine")) { setApart(false); cut = null; }
   else if (has(t, "zoom in", "bigger", "expand", "enlarge")) { if (selected) pieceZoom = Math.min(3, pieceZoom * 1.35); else zoom = Math.min(3, zoom * 1.35); }
   else if (has(t, "zoom out", "smaller", "shrink")) { if (selected) pieceZoom = Math.max(.4, pieceZoom / 1.35); else zoom = Math.max(.4, zoom / 1.35); }
   else if (has(t, "reset")) reset();
@@ -519,15 +637,18 @@ $("colour").onclick = () => { setTheme(theme + 1); beep(500, 800); };
 $("reset").onclick = reset;
 $("back").onclick = back;
 $("quiz").onclick = startQuiz;
+$("cutBtn").onclick = () => setCutMode(!cutMode);
 
 /* ---------- Touch: tap to pick, drag to turn and move, two fingers to zoom ---------- */
 let tapStart = null;
+const sc = e => V(e.clientX - innerWidth / 2, innerHeight / 2 - e.clientY, 0);
 const fingers = new Map();
 let fingerGap = 0;
 renderer.domElement.addEventListener("pointerdown", e => {
   fingers.set(e.pointerId, {x: e.clientX, y: e.clientY});
   touchAt = {x: e.clientX, y: e.clientY}; tapStart = {x: e.clientX, y: e.clientY, time: performance.now()};
   fingerGap = 0;
+  if (cutMode && fingers.size === 1) { const p = sc(e); cutStroke = {a: p.clone(), b: p}; }
 });
 addEventListener("pointermove", e => {
   if (!fingers.has(e.pointerId)) return;
@@ -537,6 +658,7 @@ addEventListener("pointermove", e => {
     if (fingerGap) scaleBy(gap / fingerGap);
     fingerGap = gap; tapStart = null; return;
   }
+  if (cutMode) { if (cutStroke) cutStroke.b.copy(sc(e)); return; }
   if (!touchAt) return;
   model.yaw += (e.clientX - touchAt.x) * .012; model.pos.y -= e.clientY - touchAt.y;
   touchAt = {x: e.clientX, y: e.clientY};
@@ -544,6 +666,7 @@ addEventListener("pointermove", e => {
 function lift(e) {
   if (!fingers.delete(e.pointerId)) return;
   touchAt = null; fingerGap = 0;
+  if (cutStroke) { const st = cutStroke; cutStroke = null; tapStart = null; if (e.type === "pointerup" && tryCut(st.a, st.b)) setCutMode(false); return; }
   if (e.type === "pointerup" && tapStart && performance.now() - tapStart.time < 350 && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 12)
     tapAt(e.clientX - innerWidth / 2, innerHeight / 2 - e.clientY);
   tapStart = null;
@@ -589,82 +712,10 @@ function toScreen(p) {
   return V(front ? -x : x, -(p.y - .5) * vh * s, -p.z * vw * s);
 }
 const BONES = [[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
-/* ---------- Hologram hand: a glowing wireframe mesh over your tracked hand ---------- */
-const FINGERS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
-function meshHand(h, colour, k, t) {
-  const P = h.map(q => [q.x + innerWidth / 2, innerHeight / 2 - q.y]), main = [], soft = [];
-  const seg = (list, a, b) => list.push(a, b), mid = (a, b, f = .5) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-  const palm = Math.hypot(P[0][0] - P[9][0], P[0][1] - P[9][1]) || 1, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  const sides = FINGERS.map((f, fi) => {
-    const L = [], R = [];
-    f.forEach((id, j) => {                         // two edge points either side of every joint
-      const a = P[f[Math.max(0, j - 1)]], b = P[f[Math.min(3, j + 1)]];
-      let dx = b[0] - a[0], dy = b[1] - a[1]; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
-      const w = palm * (fi === 0 ? .16 - j * .02 : .125 - j * .018);
-      L.push([P[id][0] - dy * w, P[id][1] + dx * w]); R.push([P[id][0] + dy * w, P[id][1] - dx * w]);
-    });
-    const a = P[f[2]], b = P[f[3]], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const tip = [b[0] + (b[0] - a[0]) / d * palm * .1, b[1] + (b[1] - a[1]) / d * palm * .1];
-    for (let j = 0; j < 4; j++) {
-      seg(soft, L[j], R[j]);
-      if (j < 3) { seg(main, L[j], L[j + 1]); seg(main, R[j], R[j + 1]); seg(soft, L[j], R[j + 1]); seg(soft, R[j], L[j + 1]); seg(soft, P[f[j]], P[f[j + 1]]); }
-    }
-    seg(main, L[3], tip); seg(main, R[3], tip); seg(soft, P[f[3]], tip);
-    return {L, R};
-  });
-  for (let fi = 1; fi < 4; fi++) {                 // webbing between neighbouring fingers
-    let best = null;
-    for (const sa of ["L", "R"]) for (const sb of ["L", "R"]) {
-      const d = dist(sides[fi][sa][0], sides[fi + 1][sb][0]);
-      if (!best || d < best.d) best = {d, sa, sb};
-    }
-    for (let j = 0; j < 3; j++) {
-      seg(soft, sides[fi][best.sa][j], sides[fi + 1][best.sb][j]);
-      if (j < 2) seg(soft, sides[fi][best.sa][j], sides[fi + 1][best.sb][j + 1]);
-    }
-  }
-  const outline = [0, 1, 5, 9, 13, 17], C = [0, 1].map(i => outline.reduce((n, id) => n + P[id][i], 0) / outline.length);
-  outline.forEach((id, n) => { seg(soft, C, P[id]); seg(soft, P[id], P[outline[(n + 1) % outline.length]]); });
-  seg(main, P[0], P[1]); seg(main, P[0], P[17]); seg(main, P[1], P[5]);
-  const M = [5, 9, 13, 17].map(id => mid(P[0], P[id]));
-  M.forEach((m, n) => { seg(soft, P[0], m); seg(soft, m, P[[5, 9, 13, 17][n]]); if (n) seg(soft, M[n - 1], m); });
-  const F = [P[0][0] - P[9][0], P[0][1] - P[9][1]], fl = Math.hypot(F[0], F[1]) || 1, fx0 = F[0] / fl, fy0 = F[1] / fl;
-  const ring = [];                                 // forearm
-  for (let r = 0; r <= 5; r++) {
-    const c = [P[0][0] + fx0 * palm * (.15 + r * .26), P[0][1] + fy0 * palm * (.15 + r * .26)], w = palm * (.3 + r * .04);
-    ring.push([[c[0] - fy0 * w, c[1] + fx0 * w], [c[0] + fy0 * w, c[1] - fx0 * w]]);
-  }
-  ring.forEach(([a, b], r) => {
-    seg(soft, a, b);
-    if (r) { seg(main, ring[r - 1][0], a); seg(main, ring[r - 1][1], b); seg(soft, ring[r - 1][0], b); seg(soft, ring[r - 1][1], a); }
-  });
-  const near = dist(ring[0][0], P[1]) < dist(ring[0][0], P[17]);
-  seg(soft, ring[0][0], near ? P[1] : P[17]); seg(soft, ring[0][1], near ? P[17] : P[1]);
-
-  fx.save();
-  fx.globalCompositeOperation = "lighter"; fx.strokeStyle = colour; fx.fillStyle = colour; fx.lineCap = "round"; fx.lineJoin = "round";
-  const stroke = (list, alpha, width) => {
-    fx.globalAlpha = alpha * k; fx.lineWidth = width; fx.beginPath();
-    for (let i = 0; i < list.length; i += 2) { fx.moveTo(list[i][0], list[i][1]); fx.lineTo(list[i + 1][0], list[i + 1][1]); }
-    fx.stroke();
-  };
-  stroke(main, .14, 5); stroke(soft, .38, 1); stroke(main, .85, 1.5);
-  fx.shadowColor = colour; fx.shadowBlur = 8;
-  for (let i = 0; i < 21; i++) {                   // glowing joints, bigger at the fingertips
-    fx.globalAlpha = k; fx.beginPath(); fx.arc(P[i][0], P[i][1], i && i % 4 === 0 ? 3.6 : 2.3, 0, 7); fx.fill();
-  }
-  fx.shadowBlur = 0; fx.fillStyle = "#ffffff";
-  const all = main.concat(soft), count = all.length / 2, tick = Math.floor(t * 3);
-  for (let i = 0; i < 14; i++) {                   // twinkling points travelling over the mesh
-    const e = Math.floor((Math.sin(i * 91.7 + tick * 13.1) + 1) / 2 * count) % count, u = (i * .37 + t * .4) % 1;
-    const p = mid(all[e * 2], all[e * 2 + 1], u);
-    fx.globalAlpha = .55 * k * (.5 + .5 * Math.sin(t * 6 + i)); fx.beginPath(); fx.arc(p[0], p[1], 1.5, 0, 7); fx.fill();
-  }
-  fx.restore();
-}
 function drawHands() {                            // shows that your hand is being tracked
   fx.clearRect(0, 0, innerWidth, innerHeight);
   const colour = "#" + THEMES[theme][1].toString(16).padStart(6, "0");
+  drawCutFx(colour);
   const at = q => [q.x + innerWidth / 2, innerHeight / 2 - q.y];
   const passing = held ? (performance.now() - held.passed) / 700 : 1;
   if (passing < 1) {                               // stream of light from the old hand to the new one
@@ -677,7 +728,6 @@ function drawHands() {                            // shows that your hand is bei
     }
     fx.globalAlpha = 1;
   }
-  for (const h of seen) meshHand(h, colour, wear ? .65 : 1, performance.now() / 1000);
 }
 /* ---------- A piece in your hand: pinch it to carry it, open the hand to rest it on your palm ---------- */
 let held = null, waitRelease = false;
@@ -740,7 +790,12 @@ function carry(pinched) {
 
 /* Quick pinch = pick a piece, hold = move, two pinches = resize, two open hands apart = separate. */
 function handleHands() {
-  if (wear || !seen.length) { pinch = twoPinch = null; grabbing = false; spreadNow = 0; return; }
+  if (wear || !seen.length) { pinch = twoPinch = null; grabbing = false; spreadNow = 0; handStroke = null; cutLock = false; twistPrev = null; return; }
+  if (!held && !waitRelease && !selected && !quiz && pieces) {   // scissors: swipe two fingers across the model
+    const sc = seen.findIndex(scissors);
+    if (sc >= 0) { scissorsStroke(seen[sc]); pinch = twoPinch = null; grabbing = false; spreadNow = 0; twistPrev = null; return; }
+  }
+  handStroke = null; cutLock = false;
   const was = !!(pinch || twoPinch || (held && !held.onPalm));
   const pinched = seen.map(h => h[4].distanceTo(h[8]) < (h[0].distanceTo(h[9]) || 1) * (was ? .65 : .42));
   const mid = h => h[4].clone().add(h[8]).multiplyScalar(.5), now = performance.now();
@@ -757,6 +812,7 @@ function handleHands() {
   spreadNow = seen.length > 1 && !pinched.some(Boolean) ? Math.min(1, Math.max(0, (Math.abs(seen[0][9].x - seen[1][9].x) / innerWidth - .35) * 2.2)) : 0;
   const i = pinched.indexOf(true);
   if (i >= 0) {
+    twistPrev = null;
     const at = mid(seen[i]);
     if (!pinch) {
       // a piece can be taken when the model is apart, or when it is the zoomed piece
@@ -775,7 +831,17 @@ function handleHands() {
   } else {
     if (pinch && !pinch.moved && now - pinch.time < 700) tapAt(pinch.at.x, pinch.at.y);
     pinch = null; grabbing = false;
+    if (seen.length === 1 && !held) twist(seen[0]); else twistPrev = null;
   }
+}
+let twistPrevAngle = 0;
+function twist(h) {                              // turn your open hand like a dial to turn the hologram
+  const a = handAngle(h);
+  if (twistPrev !== null) {
+    const d = Math.atan2(Math.sin(a - twistPrevAngle), Math.cos(a - twistPrevAngle));
+    if (Math.abs(d) > .03 && Math.abs(d) < .6) model.yaw -= d * 2;
+  }
+  twistPrev = true; twistPrevAngle = a;
 }
 function track(now) {
   if (stream && !restarting && !document.hidden) {
@@ -784,7 +850,7 @@ function track(now) {
       restarting = true; openCamera().catch(() => {}).finally(() => { restarting = false; lastFrameAt = performance.now(); });
     }
   }
-  if (!landmarker || aiming || switching || video.readyState < 2 || video.currentTime === lastVT || now - lastDetect < Math.max(60, detectCost * 2)) return;
+  if (!landmarker || aiming || switching || video.readyState < 2 || video.currentTime === lastVT || now - lastDetect < Math.max(40, detectCost * 1.4)) return;
   lastVT = video.currentTime; lastDetect = now;
   try {
     const began = performance.now();
@@ -796,7 +862,7 @@ function track(now) {
     seen = []; failures++;
     if (failures > 10) $("hand").textContent = "TRACKING ERROR: " + String(e && e.message || e).slice(0, 80);
   }
-  handleHands(); drawHands();
+  handleHands();
 }
 
 /* ---------- Render loop ---------- */
@@ -854,7 +920,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const t = now / 1000;
   clockU.value = t % 1000;
-  track(now);
+  track(now); drawHands();
   const worn = wear && seen.length > 0, unit = model.size;
   if (!worn && !grabbing && !touchAt && !selected && !held) model.yaw += .004;
   explode += ((apart ? 1 : spreadNow) - explode) * .1;
@@ -874,12 +940,12 @@ function frame(now) {
 
   base.visible = !worn;
   base.position.set(model.pos.x, model.pos.y - unit * zoom * (pieces ? 1.75 : 1.9), 0);
-  base.rotation.set(.3, t * .25, 0);
+  base.rotation.set(.3, model.yaw, 0);
   base.scale.setScalar(unit * Math.min(1.4, zoom));
   dustStart.forEach((p, i) => dustGeometry.attributes.position.setY(i, (p.y + t * (.15 + (i % 5) * .05)) % 3));
   dustGeometry.attributes.position.needsUpdate = true;
   drawLabels();
-  renderer.render(scene, camera);
+  renderScene();
 
   if (performance.now() < noticeUntil) msg(notice);
   else if (loading) msg(loading);
