@@ -252,6 +252,60 @@ function clearModel() {
   cut = null; cutMode = false; cutStroke = null; sliceMode = false; toggle("cutBtn", false); toggle("sliceBtn", false);
   $("back").style.display = "none"; $("quiz").style.display = "none"; $("cutBtn").style.display = "none"; document.body.classList.remove("hasmodel");
 }
+/* ---------- Particles: a cloud swirls while scanning, then condenses into the model ---------- */
+const MODE3D = new URLSearchParams(location.search).get("mode") === "3d";
+if (MODE3D) document.body.classList.add("m3d");
+const FORM_N = 1100;
+const formGeometry = new THREE.BufferGeometry();
+formGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(FORM_N * 3), 3));
+const formMaterial = tint(new THREE.PointsMaterial({color: THEMES[theme][1], size: 3.2, sizeAttenuation: false, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false}));
+const formCloud = new THREE.Points(formGeometry, formMaterial); formCloud.frustumCulled = false; formCloud.visible = false;
+scene.add(formCloud);
+const seed = Array.from({length: FORM_N}, () => ({a: Math.random() * 6.283, r: .5 + Math.random() * 1.1, y: (Math.random() - .5) * 2.2, s: (.25 + Math.random() * .6) * (Math.random() < .5 ? -1 : 1)}));
+let form = null, formAlpha = 1;
+function startSwirl(idle = false) { form = {mode: "swirl", idle}; }
+function endForm() { form = MODE3D && !pieces ? {mode: "swirl", idle: true} : null; formAlpha = 1; }
+function startBuild(now) {
+  const pos = formGeometry.attributes.position.array, from = new Float32Array(pos), to = new Float32Array(FORM_N * 3), v = V();
+  const wasSwirling = form && form.mode === "swirl";
+  for (let i = 0; i < FORM_N; i++) {                // spread the particles over the pieces' surfaces
+    const p = pieces[i % pieces.length], at = p.skin.geometry.attributes.position, k = Math.floor(Math.random() * at.count);
+    v.set(at.getX(k), at.getY(k), at.getZ(k)).applyEuler(p.g.rotation).add(p.home);
+    to[i * 3] = v.x; to[i * 3 + 1] = v.y; to[i * 3 + 2] = v.z;
+    if (!wasSwirling) { const a = seed[i].a, r = 1.2 + seed[i].r; from[i * 3] = Math.cos(a) * r; from[i * 3 + 1] = seed[i].y * 1.4; from[i * 3 + 2] = Math.sin(a) * r; }
+  }
+  form = {mode: "build", t0: now, from, to};
+}
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function updateForm(now, unit) {
+  if (!form) { formCloud.visible = false; formAlpha = 1; return; }
+  const pos = formGeometry.attributes.position.array, t = now / 1000;
+  formCloud.visible = true;
+  formCloud.position.set(model.pos.x, model.pos.y, 0);
+  formCloud.rotation.set((modelData ? num(modelData.tilt, .3, 0, 1) : .3), model.yaw, 0);
+  formCloud.scale.setScalar(unit * 1.2 * zoom);
+  if (form.mode === "swirl") {
+    formMaterial.opacity = form.idle ? .45 : .95;
+    for (let i = 0; i < FORM_N; i++) {
+      const q = seed[i], a = q.a + t * q.s * (form.idle ? .5 : 1.6), r = q.r * (1 + .08 * Math.sin(t * 2 + i));
+      pos[i * 3] = Math.cos(a) * r; pos[i * 3 + 1] = q.y + Math.sin(t * 1.5 + q.a) * .06; pos[i * 3 + 2] = Math.sin(a) * r;
+    }
+    formAlpha = pieces ? 1 : 0;
+  } else {
+    const p = Math.min(1, (now - form.t0) / 2400), e = p * p * (3 - 2 * p), turn = (1 - e) * 3.5, c = Math.cos(turn), s = Math.sin(turn);
+    for (let i = 0; i < FORM_N; i++) {
+      const x = form.from[i * 3], z = form.from[i * 3 + 2], rx = x * c - z * s, rz = x * s + z * c;
+      pos[i * 3] = rx + (form.to[i * 3] - rx) * e;
+      pos[i * 3 + 1] = form.from[i * 3 + 1] + (form.to[i * 3 + 1] - form.from[i * 3 + 1]) * e;
+      pos[i * 3 + 2] = rz + (form.to[i * 3 + 2] - rz) * e;
+    }
+    formAlpha = smooth(.45, 1, p);
+    formMaterial.opacity = p < .8 ? 1 : Math.max(0, 1 - (p - .8) / .35);
+    if (now - form.t0 > 2400 * 1.15) endForm();
+  }
+  formGeometry.attributes.position.needsUpdate = true;
+}
+
 function build(data, isLearning = false) {
   const list = (data && Array.isArray(data.parts) ? data.parts : []).slice(0, 30);
   if (!list.length) throw new Error("no parts");
@@ -265,7 +319,7 @@ function build(data, isLearning = false) {
     const sparkle = new THREE.Points(geo.clone(), dots(.8, 2.4));
     const g = new THREE.Group(); g.add(skin, mesh, edges, sparkle);
     const away = Array.isArray(q.out) ? V(...vec(q.out, 0, -1.5, 1.5)) : home.length() > .08 ? home.clone() : V(Math.cos(i * 2.4) * .4, Math.sin(i * 2.4) * .4, 0);
-    g.position.copy(away).multiplyScalar(3);     // pieces fly in and assemble
+    g.position.copy(home);
     const r = vec(q.rot, 0, -360, 360).map(a => a * Math.PI / 180); g.rotation.set(r[0], r[1], r[2]);
     modelGroup.add(g);
     const label = document.createElement("div");
@@ -278,6 +332,7 @@ function build(data, isLearning = false) {
   $("back").style.display = "block"; $("quiz").style.display = isLearning ? "block" : "none";
   $("hName").textContent = String(data.name || "Object").slice(0, 14).toUpperCase().replace(/\s+/g, "_");
   $("hParts").textContent = pieces.length; document.body.classList.add("hasmodel"); $("cutBtn").style.display = "block";
+  startBuild(performance.now());
   beep(220, 880, .5);
   say(String(data.name || "Object").slice(0, 40).toUpperCase() + ": " + pieces.length + " pieces", 5000);
 }
@@ -555,9 +610,9 @@ window.onScanResult = text => {
       build(LESSONS.Laptop); say("Laptop found: showing a typical laptop. Press APART", 7000);
     } else build(fitScan(data));
   }
-  catch (e) { say("Could not build a model. Try again with the object filling the view."); }
+  catch (e) { endForm(); say("Could not build a model. Try again with the object filling the view."); }
 };
-window.onScanError = text => { busy = false; $("sweep").style.display = "none"; say(String(text), 7000); };
+window.onScanError = text => { busy = false; $("sweep").style.display = "none"; endForm(); say(String(text), 7000); };
 let aiming = false;
 function showAim(on) {
   aiming = on;
@@ -579,7 +634,7 @@ async function scan() {
   const k = Math.min(1, 1024 / Math.max(video.videoWidth, video.videoHeight)), c = document.createElement("canvas");
   c.width = video.videoWidth * k; c.height = video.videoHeight * k;
   c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
-  busy = true; say("Scanning. Please wait", 60000); $("sweep").style.display = "block"; beep(200, 1200, .8);
+  busy = true; say("Scanning. Please wait", 60000); $("sweep").style.display = "block"; beep(200, 1200, .8); startSwirl();
   app().analyze(c.toDataURL("image/jpeg", .85).split(",")[1]);
   endAim();
 }
@@ -723,10 +778,10 @@ function drawModel(unit) {
     p.g.scale.setScalar(p.g.scale.x + (s - p.g.scale.x) * .15);
     p.g.rotation.y = chosen ? p.g.rotation.y + .012 : p.ry;
     const dim = selected && !chosen;
-    p.skin.material.uniforms.opacity.value = dim ? .06 : .45;
-    p.edges.material.opacity = dim ? .1 : .95;
-    p.mesh.material.opacity = dim ? .05 : .4;
-    p.sparkle.material.opacity = dim ? .05 : .8;
+    p.skin.material.uniforms.opacity.value = (dim ? .06 : .45) * formAlpha;
+    p.edges.material.opacity = (dim ? .1 : .95) * formAlpha;
+    p.mesh.material.opacity = (dim ? .05 : .4) * formAlpha;
+    p.sparkle.material.opacity = (dim ? .05 : .8) * formAlpha;
   }
 }
 function drawLabels() {
@@ -751,10 +806,12 @@ function frame(now) {
   drawOverlay();
   if (!touchAt && !selected && !sliceMode) model.yaw += .004;
   explode += ((apart ? 1 : 0) - explode) * .1;
-  const showCore = !pieces;
-  core.visible = showCore; modelGroup.visible = !showCore;
+  const showCore = !pieces && !MODE3D;
+  core.visible = showCore; modelGroup.visible = !!pieces;
+  if (MODE3D && !pieces && !form) startSwirl(true);
   if (showCore) drawCore(t, unit * zoom, V(model.pos.x, model.pos.y + Math.sin(t * 1.5) * 6, 0), explode);
-  else drawModel(unit);
+  else if (pieces) drawModel(unit);
+  updateForm(now, unit);
 
   base.position.set(model.pos.x, model.pos.y - unit * zoom * (pieces ? 1.75 : 1.9), 0);
   base.rotation.set(.3, model.yaw, 0);
@@ -769,7 +826,7 @@ function frame(now) {
   else if (sliceMode) msg("Drag up or down to move the slice. Drag sideways to turn");
   else if (selected) msg("Tap again to go back");
   else if (pieces) msg(explode > .5 ? "Tap a part to look at it" : "Tap a part, or press APART");
-  else msg("Drag to turn. Press SCAN to scan an object");
+  else msg(MODE3D ? "Press SCAN, then CAPTURE, to build a 3D model" : "Drag to turn. Press SCAN to scan an object");
 }
 setTheme(theme);
 requestAnimationFrame(frame);
