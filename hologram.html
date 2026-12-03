@@ -133,6 +133,49 @@ function holo(opacity = 1) {
   tinted.add(m); return m;
 }
 function tint(material) { tinted.add(material); return material; }
+const MESH_VERT = `attribute vec3 bary; attribute vec3 hide; varying vec3 vB; varying vec3 vH; varying vec3 vN;
+#include <clipping_planes_pars_vertex>
+void main(){
+  vB = bary; vH = hide; vN = normalize(normalMatrix * normal);
+  vec4 mvPosition = viewMatrix * modelMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <clipping_planes_vertex>
+}`;
+const MESH_FRAG = `uniform vec3 color; uniform float opacity;
+varying vec3 vB; varying vec3 vH; varying vec3 vN;
+#include <clipping_planes_pars_fragment>
+void main(){
+  #include <clipping_planes_fragment>
+  vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
+  float key = max(dot(n, normalize(vec3(-0.45, 0.55, 0.7))), 0.0);
+  float fill = max(dot(n, normalize(vec3(0.6, -0.25, 0.5))), 0.0);
+  float sheen = pow(1.0 - abs(n.z), 3.0);
+  vec3 shade = color * (0.26 + 0.78 * key + 0.22 * fill) + vec3(0.10, 0.11, 0.16) * sheen;
+  vec3 f = fwidth(vB);
+  vec3 a = smoothstep(vec3(0.0), f * 1.15, vB + vH * 10.0);
+  float edge = 1.0 - min(a.x, min(a.y, a.z));
+  edge *= 1.0 - smoothstep(0.16, 0.42, max(f.x, max(f.y, f.z)));   // cells too small to see: no lines
+  gl_FragColor = vec4(mix(shade, vec3(0.05, 0.06, 0.09), edge * 0.82), opacity);
+}`;
+function meshMat(opacity = 1) {
+  return new THREE.ShaderMaterial({uniforms: {color: {value: new THREE.Color(0x8b90aa)}, opacity: {value: opacity}},
+    vertexShader: MESH_VERT, fragmentShader: MESH_FRAG, clipping: true, extensions: {derivatives: true},
+    transparent: true, side: THREE.DoubleSide, depthWrite: true});
+}
+/** Splits the surface into triangles with barycentric coordinates so the shader can draw a clean quad grid. */
+function meshGeometry(g) {
+  const n = g.index ? g.toNonIndexed() : g.clone(), p = n.attributes.position, cnt = p.count;
+  const bary = new Float32Array(cnt * 3), hide = new Float32Array(cnt * 3), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i + 2 < cnt; i += 3) {
+    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
+    const e = [b.distanceTo(c), a.distanceTo(c), a.distanceTo(b)];      // edge opposite each vertex
+    const order = [0, 1, 2].sort((x, y) => e[y] - e[x]);
+    const diagonal = e[order[0]] > e[order[1]] * 1.25 ? order[0] : -1;   // the diagonal of a square cell
+    for (let k = 0; k < 3; k++) { bary[(i + k) * 3 + k] = 1; for (let j = 0; j < 3; j++) hide[(i + k) * 3 + j] = j === diagonal ? 1 : 0; }
+  }
+  n.setAttribute("bary", new THREE.BufferAttribute(bary, 3)); n.setAttribute("hide", new THREE.BufferAttribute(hide, 3));
+  return n;
+}
 const line = o => tint(new THREE.LineBasicMaterial({color: THEMES[theme][1], transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false}));
 const dots = (o, size) => tint(new THREE.PointsMaterial({color: THEMES[theme][1], size, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false}));
 function setTheme(i) {
@@ -225,7 +268,26 @@ const SHAPE_ALIAS = {capsule: "sphere", ellipsoid: "sphere", ball: "sphere", rin
 function geometry(shape, s) {                    // fits inside a box of size s
   shape = SHAPE_ALIAS[shape] || shape;
   let g;
-  const k = i => Math.min(6, Math.max(1, Math.round(s[i] * 5)));   // more mesh lines on bigger pieces
+  let k = i => Math.min(6, Math.max(1, Math.round(s[i] * 5)));   // more mesh lines on bigger pieces
+  if (MODE3D) {
+    const kk = i => Math.min(34, Math.max(3, Math.round(s[i] * 30)));
+    const around = Math.min(48, Math.max(16, Math.round(Math.max(s[0], s[2]) * 70)));
+    k = kk;
+    if (shape === "sphere") g = new THREE.SphereGeometry(.5, around, Math.round(around * .7));
+    else if (shape === "dome") g = new THREE.SphereGeometry(.5, around, Math.round(around * .35), 0, Math.PI * 2, 0, Math.PI / 2);
+    else if (shape === "cylinder") g = new THREE.CylinderGeometry(.5, .5, 1, around, k(1));
+    else if (shape === "tube") g = new THREE.CylinderGeometry(.5, .5, 1, around, k(1), true);
+    else if (shape === "cone") g = new THREE.ConeGeometry(.5, 1, around, k(1));
+    else if (shape === "torus") g = new THREE.TorusGeometry(.38, .12, 14, around);
+    else if (shape === "pyramid") { g = new THREE.ConeGeometry(.5, 1, 4, k(1)); g.rotateY(Math.PI / 4); }
+    else if (shape === "wedge") { g = new THREE.CylinderGeometry(.5, .5, 1, 3, k(1)); g.rotateX(Math.PI / 2); }
+    else g = new THREE.BoxGeometry(1, 1, 1, k(0), k(1), k(2));
+    if (shape === "torus") g.scale(s[0], s[1], s[2] * 4);
+    else if (shape === "dome") g.scale(s[0], s[1] * 2, s[2]);
+    else g.scale(s[0], s[1], s[2]);
+    if (shape === "dome") g.translate(0, -s[1] / 2, 0);
+    return g;
+  }
   if (shape === "sphere") g = new THREE.SphereGeometry(.5, 22, 15);
   else if (shape === "dome") g = new THREE.SphereGeometry(.5, 22, 8, 0, Math.PI * 2, 0, Math.PI / 2);
   else if (shape === "cylinder") g = new THREE.CylinderGeometry(.5, .5, 1, 22, k(1));
@@ -254,7 +316,11 @@ function clearModel() {
 }
 /* ---------- Particles: a cloud swirls while scanning, then condenses into the model ---------- */
 const MODE3D = new URLSearchParams(location.search).get("mode") === "3d";
-if (MODE3D) document.body.classList.add("m3d");
+if (MODE3D) {
+  document.body.classList.add("m3d");
+  document.documentElement.style.background = "radial-gradient(90% 70% at 50% 40%,#4b4c50 0,#38393c 60%,#26272a 100%)";
+  base.visible = false;
+}
 const FORM_N = 1100;
 const formGeometry = new THREE.BufferGeometry();
 formGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(FORM_N * 3), 3));
@@ -313,11 +379,20 @@ function build(data, isLearning = false) {
   modelData = data; learning = isLearning;
   pieces = list.map((q, i) => {
     const size = vec(q.size, .4, .03, 2.2), home = V(...vec(q.pos, 0, -1.2, 1.2)), geo = geometry(String(q.shape), size);
-    const skin = new THREE.Mesh(geo, holo(.45));
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), line(.95));
-    const mesh = new THREE.LineSegments(new THREE.WireframeGeometry(geo), line(.4));
-    const sparkle = new THREE.Points(geo.clone(), dots(.8, 2.4));
-    const g = new THREE.Group(); g.add(skin, mesh, edges, sparkle);
+    let skin, edges, mesh, sparkle;
+    const g = new THREE.Group();
+    if (MODE3D) {       // solid lit surface with a quad wire mesh, like a modelling view
+      skin = new THREE.Mesh(meshGeometry(geo), meshMat(1));
+      const stub = () => new THREE.Points(new THREE.BufferGeometry(), dots(0, 1));
+      edges = stub(); mesh = stub(); sparkle = stub();
+      g.add(skin);
+    } else {
+      skin = new THREE.Mesh(geo, holo(.45));
+      edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), line(.95));
+      mesh = new THREE.LineSegments(new THREE.WireframeGeometry(geo), line(.4));
+      sparkle = new THREE.Points(geo.clone(), dots(.8, 2.4));
+      g.add(skin, mesh, edges, sparkle);
+    }
     const away = Array.isArray(q.out) ? V(...vec(q.out, 0, -1.5, 1.5)) : home.length() > .08 ? home.clone() : V(Math.cos(i * 2.4) * .4, Math.sin(i * 2.4) * .4, 0);
     g.position.copy(home);
     const r = vec(q.rot, 0, -360, 360).map(a => a * Math.PI / 180); g.rotation.set(r[0], r[1], r[2]);
@@ -778,7 +853,7 @@ function drawModel(unit) {
     p.g.scale.setScalar(p.g.scale.x + (s - p.g.scale.x) * .15);
     p.g.rotation.y = chosen ? p.g.rotation.y + .012 : p.ry;
     const dim = selected && !chosen;
-    p.skin.material.uniforms.opacity.value = (dim ? .06 : .45) * formAlpha;
+    p.skin.material.uniforms.opacity.value = MODE3D ? (dim ? .14 : 1) * formAlpha : (dim ? .06 : .45) * formAlpha;
     p.edges.material.opacity = (dim ? .1 : .95) * formAlpha;
     p.mesh.material.opacity = (dim ? .05 : .4) * formAlpha;
     p.sparkle.material.opacity = (dim ? .05 : .8) * formAlpha;
