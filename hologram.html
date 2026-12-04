@@ -149,18 +149,21 @@ void main(){
   vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
   float key = max(dot(n, normalize(vec3(-0.45, 0.55, 0.7))), 0.0);
   float fill = max(dot(n, normalize(vec3(0.6, -0.25, 0.5))), 0.0);
-  float sheen = pow(1.0 - abs(n.z), 3.0);
-  vec3 shade = color * (0.26 + 0.78 * key + 0.22 * fill) + vec3(0.10, 0.11, 0.16) * sheen;
+  float rim = pow(1.0 - abs(n.z), 2.2);
+  vec3 body = color * (0.06 + 0.34 * key + 0.10 * fill) + color * rim * 0.6;
   vec3 f = fwidth(vB);
-  vec3 a = smoothstep(vec3(0.0), f * 1.15, vB + vH * 10.0);
+  vec3 a = smoothstep(vec3(0.0), f * 1.6, vB + vH * 10.0);
   float edge = 1.0 - min(a.x, min(a.y, a.z));
-  edge *= 1.0 - smoothstep(0.16, 0.42, max(f.x, max(f.y, f.z)));   // cells too small to see: no lines
-  gl_FragColor = vec4(mix(shade, vec3(0.05, 0.06, 0.09), edge * 0.82), opacity);
+  edge *= 1.0 - smoothstep(0.34, 0.8, max(f.x, max(f.y, f.z)));   // cells too small to see: no lines
+  vec3 wire = mix(color, vec3(1.0), 0.4);
+  vec3 col = body + wire * edge * (0.75 + 0.5 * key);
+  gl_FragColor = vec4(col, min(1.0, opacity * (0.78 + 0.22 * edge + 0.3 * rim)));
 }`;
 function meshMat(opacity = 1) {
-  return new THREE.ShaderMaterial({uniforms: {color: {value: new THREE.Color(0x8b90aa)}, opacity: {value: opacity}},
+  const m = new THREE.ShaderMaterial({uniforms: {color: {value: new THREE.Color(THEMES[theme][1])}, opacity: {value: opacity}},
     vertexShader: MESH_VERT, fragmentShader: MESH_FRAG, clipping: true, extensions: {derivatives: true},
     transparent: true, side: THREE.DoubleSide, depthWrite: true});
+  tinted.add(m); return m;
 }
 /** Splits the surface into triangles with barycentric coordinates so the shader can draw a clean quad grid. */
 function meshGeometry(g) {
@@ -170,7 +173,8 @@ function meshGeometry(g) {
     a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
     const e = [b.distanceTo(c), a.distanceTo(c), a.distanceTo(b)];      // edge opposite each vertex
     const order = [0, 1, 2].sort((x, y) => e[y] - e[x]);
-    const diagonal = e[order[0]] > e[order[1]] * 1.25 ? order[0] : -1;   // the diagonal of a square cell
+    const l = e[order[0]] ** 2, m = e[order[1]] ** 2 + e[order[2]] ** 2;
+    const diagonal = Math.abs(l - m) < .14 * m ? order[0] : -1;           // the diagonal of a rectangular cell
     for (let k = 0; k < 3; k++) { bary[(i + k) * 3 + k] = 1; for (let j = 0; j < 3; j++) hide[(i + k) * 3 + j] = j === diagonal ? 1 : 0; }
   }
   n.setAttribute("bary", new THREE.BufferAttribute(bary, 3)); n.setAttribute("hide", new THREE.BufferAttribute(hide, 3));
@@ -270,8 +274,8 @@ function geometry(shape, s) {                    // fits inside a box of size s
   let g;
   let k = i => Math.min(6, Math.max(1, Math.round(s[i] * 5)));   // more mesh lines on bigger pieces
   if (MODE3D) {
-    const kk = i => Math.min(34, Math.max(3, Math.round(s[i] * 30)));
-    const around = Math.min(48, Math.max(16, Math.round(Math.max(s[0], s[2]) * 70)));
+    const kk = i => Math.min(26, Math.max(3, Math.round(s[i] * 22)));
+    const around = Math.min(36, Math.max(14, Math.round(Math.max(s[0], s[2]) * 52)));
     k = kk;
     if (shape === "sphere") g = new THREE.SphereGeometry(.5, around, Math.round(around * .7));
     else if (shape === "dome") g = new THREE.SphereGeometry(.5, around, Math.round(around * .35), 0, Math.PI * 2, 0, Math.PI / 2);
@@ -281,11 +285,12 @@ function geometry(shape, s) {                    // fits inside a box of size s
     else if (shape === "torus") g = new THREE.TorusGeometry(.38, .12, 14, around);
     else if (shape === "pyramid") { g = new THREE.ConeGeometry(.5, 1, 4, k(1)); g.rotateY(Math.PI / 4); }
     else if (shape === "wedge") { g = new THREE.CylinderGeometry(.5, .5, 1, 3, k(1)); g.rotateX(Math.PI / 2); }
-    else g = new THREE.BoxGeometry(1, 1, 1, k(0), k(1), k(2));
+    else g = new THREE.BoxGeometry(1, 1, 1, Math.max(4, k(0)), Math.max(4, k(1)), Math.max(4, k(2)));
     if (shape === "torus") g.scale(s[0], s[1], s[2] * 4);
     else if (shape === "dome") g.scale(s[0], s[1] * 2, s[2]);
     else g.scale(s[0], s[1], s[2]);
     if (shape === "dome") g.translate(0, -s[1] / 2, 0);
+    if (!["sphere", "dome", "cylinder", "tube", "cone", "torus", "pyramid", "wedge"].includes(shape)) roundBox(g, s);
     return g;
   }
   if (shape === "sphere") g = new THREE.SphereGeometry(.5, 22, 15);
@@ -303,6 +308,20 @@ function geometry(shape, s) {                    // fits inside a box of size s
   if (shape === "dome") g.translate(0, -s[1] / 2, 0);
   return g;
 }
+/** Gives a box softly rounded edges and corners, like a moulded part. */
+function roundBox(g, s) {
+  const p = g.attributes.position, nr = g.attributes.normal, h = s.map(v => v / 2), r = Math.min(.035, Math.max(.004, Math.min(...s) * .3));
+  const inner = V(), d = V();
+  for (let i = 0; i < p.count; i++) {
+    d.set(p.getX(i), p.getY(i), p.getZ(i));
+    inner.set(Math.max(-(h[0] - r), Math.min(h[0] - r, d.x)), Math.max(-(h[1] - r), Math.min(h[1] - r, d.y)), Math.max(-(h[2] - r), Math.min(h[2] - r, d.z)));
+    d.sub(inner);
+    if (d.lengthSq() < 1e-10) continue;
+    d.normalize(); nr.setXYZ(i, d.x, d.y, d.z);
+    p.setXYZ(i, inner.x + d.x * r, inner.y + d.y * r, inner.z + d.z * r);
+  }
+  p.needsUpdate = true; nr.needsUpdate = true;
+}
 function clearLabels() { $("labels").textContent = ""; }
 function clearModel() {
   for (const p of pieces || []) {
@@ -318,7 +337,11 @@ function clearModel() {
 const MODE3D = new URLSearchParams(location.search).get("mode") === "3d";
 if (MODE3D) {
   document.body.classList.add("m3d");
-  document.documentElement.style.background = "radial-gradient(90% 70% at 50% 40%,#4b4c50 0,#38393c 60%,#26272a 100%)";
+  document.documentElement.style.background = "radial-gradient(85% 60% at 50% 46%,var(--bg) 0,#02060b 75%)";
+  const st = document.createElement("style");
+  st.textContent = "body.m3d button{border-color:var(--c);background:rgba(0,16,26,.5);box-shadow:0 0 12px -5px var(--c),inset 0 0 10px -6px var(--c);letter-spacing:.16em;font-family:ui-monospace,Menlo,Consolas,monospace}" +
+    "body.m3d header{letter-spacing:.7em;text-shadow:0 0 22px var(--c),0 0 4px var(--c)}body.m3d #msg{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--c);opacity:.85}";
+  document.head.appendChild(st);
   base.visible = false;
 }
 const FORM_N = 1100;
@@ -625,9 +648,47 @@ function drawSlice(colour) {
   fx.globalAlpha = 1; fx.font = "10px sans-serif"; fx.textAlign = "left"; fx.fillText(Math.round(sl * 100) + "%", Math.min(innerWidth - 30, cx + rx + 6), cy + 3);
   fx.restore();
 }
+const rgba = (c, a) => { const n = parseInt(c.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+/** Holographic workshop: blueprint grid, floor projector, turning rings, scan sweep, frame and readouts. */
+function drawStark(colour, now) {
+  const W = innerWidth, H = innerHeight, t = now / 1000, c = fx, TAU = Math.PI * 2;
+  const R = Math.max(60, model.size * 1.2 * zoom * 1.05), cx = W / 2 + model.pos.x, cy = H / 2 - model.pos.y;
+  c.save(); c.lineWidth = 1;
+  c.fillStyle = rgba(colour, .10);
+  for (let x = (W / 2) % 36; x < W; x += 36) for (let y = (H / 2) % 36; y < H; y += 36) c.fillRect(x - .5, y - .5, 1.5, 1.5);
+  const fy = cy + R * 1.15, fr = R * 1.55;                       // floor projector
+  for (let i = 1; i <= 4; i++) { c.strokeStyle = rgba(colour, .10 + .06 * i); c.beginPath(); c.ellipse(cx, fy, fr * i / 4, fr * i / 4 * .28, 0, 0, TAU); c.stroke(); }
+  c.strokeStyle = rgba(colour, .22); c.beginPath();
+  for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + t * .25; c.moveTo(cx + Math.cos(a) * fr * .25, fy + Math.sin(a) * fr * .07); c.lineTo(cx + Math.cos(a) * fr, fy + Math.sin(a) * fr * .28); }
+  c.stroke();
+  c.strokeStyle = rgba(colour, .5); c.setLineDash([14, 10]); c.lineDashOffset = -t * 30;   // rings around the model
+  c.beginPath(); c.arc(cx, cy, R * 1.22, 0, TAU); c.stroke(); c.setLineDash([]);
+  c.lineWidth = 2.5; c.strokeStyle = rgba(colour, .75);
+  for (let i = 0; i < 3; i++) { const a = -t * .6 + i * TAU / 3; c.beginPath(); c.arc(cx, cy, R * 1.34, a, a + .9); c.stroke(); }
+  c.lineWidth = 1; c.strokeStyle = rgba(colour, .55); c.beginPath();
+  for (let i = 0; i < 72; i++) { const a = i / 72 * TAU + t * .15, l = i % 6 ? 5 : 11, r0 = R * 1.46; c.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); c.lineTo(cx + Math.cos(a) * (r0 + l), cy + Math.sin(a) * (r0 + l)); }
+  c.stroke();
+  if (pieces) {                                                  // scan sweep
+    const y = cy + Math.sin(t * 1.3) * R * .95, g = c.createLinearGradient(0, y - 26, 0, y);
+    g.addColorStop(0, rgba(colour, 0)); g.addColorStop(1, rgba(colour, .28));
+    c.fillStyle = g; c.fillRect(cx - R * 1.25, y - 26, R * 2.5, 26);
+    c.strokeStyle = rgba(colour, .9); c.beginPath(); c.moveTo(cx - R * 1.25, y); c.lineTo(cx + R * 1.25, y); c.stroke();
+  }
+  const x0 = 8, x1 = W - 8, y0 = H * .15, y1 = H * .85;           // frame corners
+  c.lineWidth = 2; c.strokeStyle = rgba(colour, .85); c.beginPath();
+  for (const [x, y, dx, dy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) { c.moveTo(x, y + dy * 24); c.lineTo(x, y); c.lineTo(x + dx * 24, y); }
+  c.stroke();
+  let tri = 0; for (const p of pieces || []) tri += p.skin.geometry.attributes.position.count / 3;
+  const rows = [pieces ? "SCAN  LOCKED" : "SCAN  STANDBY", "PARTS " + (pieces ? pieces.length : 0), "MESH  " + Math.round(tri) + " TRI",
+    "YAW   " + (((model.yaw * 180 / Math.PI) % 360 + 360) % 360).toFixed(0) + "°", "ZOOM  " + zoom.toFixed(2) + "x"];
+  c.font = "10px ui-monospace,Menlo,Consolas,monospace"; c.fillStyle = rgba(colour, .9);
+  rows.forEach((s, i) => c.fillText(s, 16, y1 - 12 - (rows.length - 1 - i) * 14));
+  c.restore();
+}
 function drawOverlay() {
   fx.clearRect(0, 0, innerWidth, innerHeight);
   const colour = "#" + THEMES[theme][1].toString(16).padStart(6, "0");
+  if (MODE3D) drawStark(colour, performance.now());
   drawCutFx(colour);
   if (sliceMode && pieces) drawSlice(colour);
 }
