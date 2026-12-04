@@ -373,7 +373,7 @@ function updateForm(now, unit) {
 }
 
 function build(data, isLearning = false) {
-  const list = (data && Array.isArray(data.parts) ? data.parts : []).slice(0, 30);
+  const list = (data && Array.isArray(data.parts) ? data.parts : []).slice(0, 72);
   if (!list.length) throw new Error("no parts");
   clearModel();
   modelData = data; learning = isLearning;
