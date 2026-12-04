@@ -353,7 +353,7 @@ scene.add(formCloud);
 const seed = Array.from({length: FORM_N}, () => ({a: Math.random() * 6.283, r: .5 + Math.random() * 1.1, y: (Math.random() - .5) * 2.2, s: (.25 + Math.random() * .6) * (Math.random() < .5 ? -1 : 1)}));
 let form = null, formAlpha = 1;
 function startSwirl(idle = false) { form = {mode: "swirl", idle}; }
-function endForm() { form = MODE3D && !pieces ? {mode: "swirl", idle: true} : null; formAlpha = 1; }
+function endForm() { for (const p of pieces || []) p.born = 1; form = MODE3D && !pieces ? {mode: "swirl", idle: true} : null; formAlpha = 1; }
 function startBuild(now) {
   const pos = formGeometry.attributes.position.array, from = new Float32Array(pos), to = new Float32Array(FORM_N * 3), v = V();
   const wasSwirling = form && form.mode === "swirl";
@@ -364,6 +364,18 @@ function startBuild(now) {
     if (!wasSwirling) { const a = seed[i].a, r = 1.2 + seed[i].r; from[i * 3] = Math.cos(a) * r; from[i * 3 + 1] = seed[i].y * 1.4; from[i * 3 + 2] = Math.sin(a) * r; }
   }
   form = {mode: "build", t0: now, from, to};
+  if (!MODE3D) {        // nanoparticle assembly: a swarm gathers at the core, then streams out and builds each part in turn
+    const n = pieces.length, rank = pieces.map((p, i) => [p.home.length(), i]).sort((a, b) => a[0] - b[0]);
+    const pd = new Float32Array(n), st = new Float32Array(FORM_N), du = new Float32Array(FORM_N), side = new Float32Array(FORM_N);
+    rank.forEach((r, k) => { pd[r[1]] = .5 + k / n * 1.5; });
+    let end = 0;
+    for (let i = 0; i < FORM_N; i++) {
+      st[i] = pd[i % n] + Math.random() * .5; du[i] = .8 + Math.random() * .5; side[i] = Math.random() < .5 ? -1 : 1;
+      end = Math.max(end, st[i] + du[i]);
+    }
+    form.nano = {pd, st, du, side, end: end + .4};
+    for (const p of pieces) p.born = 0;
+  }
 }
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function updateForm(now, unit) {
@@ -380,6 +392,27 @@ function updateForm(now, unit) {
       pos[i * 3] = Math.cos(a) * r; pos[i * 3 + 1] = q.y + Math.sin(t * 1.5 + q.a) * .06; pos[i * 3 + 2] = Math.sin(a) * r;
     }
     formAlpha = pieces ? 1 : 0;
+  } else if (form.nano) {
+    const nn = form.nano, el = (now - form.t0) / 1000;
+    for (let i = 0; i < FORM_N; i++) {
+      const tx = form.to[i * 3], ty = form.to[i * 3 + 1], tz = form.to[i * 3 + 2];
+      const jx = Math.sin(i * 12.9 + el * 40) * .015, jy = Math.sin(i * 7.7 + el * 33) * .015, jz = Math.sin(i * 3.1 + el * 27) * .015;
+      let x, y, z;
+      if (el < nn.st[i]) {                                   // gather at the core and wait
+        const e = smooth(0, .5, el);
+        x = form.from[i * 3] * (1 - e) + jx * e; y = form.from[i * 3 + 1] * (1 - e) + jy * e; z = form.from[i * 3 + 2] * (1 - e) + jz * e;
+      } else {                                               // stream out along a curve to the surface of its part
+        const u = Math.min(1, (el - nn.st[i]) / nn.du[i]), e = u * u * (3 - 2 * u), s = nn.side[i];
+        const cx = tx / 2 - tz * .35 * s, cy = ty / 2 + .2 * (1 - u), cz = tz / 2 + tx * .35 * s, a = (1 - e) * (1 - e), b = 2 * (1 - e) * e, c = e * e;
+        x = a * jx + b * cx + c * tx; y = a * jy + b * cy + c * ty; z = a * jz + b * cz + c * tz;
+        if (u >= 1) { x += Math.sin(el * 9 + i) * .004; y += Math.sin(el * 8 + i * 2) * .004; z += Math.sin(el * 7 + i * 3) * .004; }
+      }
+      pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+    }
+    for (let k = 0; k < pieces.length; k++) pieces[k].born = smooth(0, 1, el - nn.pd[k] - .7);
+    formAlpha = 1;
+    formMaterial.opacity = el < nn.end ? 1 : Math.max(0, 1 - (el - nn.end) / .7);
+    if (el > nn.end + .7) endForm();
   } else {
     const p = Math.min(1, (now - form.t0) / 2400), e = p * p * (3 - 2 * p), turn = (1 - e) * 3.5, c = Math.cos(turn), s = Math.sin(turn);
     for (let i = 0; i < FORM_N; i++) {
@@ -914,10 +947,11 @@ function drawModel(unit) {
     p.g.scale.setScalar(p.g.scale.x + (s - p.g.scale.x) * .15);
     p.g.rotation.y = chosen ? p.g.rotation.y + .012 : p.ry;
     const dim = selected && !chosen;
-    p.skin.material.uniforms.opacity.value = MODE3D ? (dim ? .14 : 1) * formAlpha : (dim ? .06 : .45) * formAlpha;
-    p.edges.material.opacity = (dim ? .1 : .95) * formAlpha;
-    p.mesh.material.opacity = (dim ? .05 : .4) * formAlpha;
-    p.sparkle.material.opacity = (dim ? .05 : .8) * formAlpha;
+    const fa = MODE3D ? formAlpha : (p.born === undefined ? 1 : p.born);
+    p.skin.material.uniforms.opacity.value = MODE3D ? (dim ? .14 : 1) * formAlpha : (dim ? .06 : .45) * fa;
+    p.edges.material.opacity = (dim ? .1 : .95) * fa;
+    p.mesh.material.opacity = (dim ? .05 : .4) * fa;
+    p.sparkle.material.opacity = (dim ? .05 : .8) * fa;
   }
 }
 function drawLabels() {
