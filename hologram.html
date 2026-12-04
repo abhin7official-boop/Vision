@@ -546,7 +546,7 @@ function showSaved() {
   showPanel(list.length ? "SAVED SCANS" : "NOTHING SAVED YET", list.map(s => [s.name, () => build(s.data), () => { store(saves().filter(x => x.name !== s.name)); showSaved(); }]));
 }
 
-const model = {pos: V(0, 0, 0), yaw: .5, size: Math.min(innerWidth * .22, innerHeight * .11)};
+const model = {pos: V(0, 0, 0), yaw: .5, get size() { return Math.max(40, Math.min(innerWidth * .22, innerHeight * .11)); }};   // read live: the window can still be 0 wide when the page starts
 let apart = false, touchAt = null;
 let cut = null, cutMode = false, cutStroke = null, cutFx = null, sliceMode = false, sl = .5, sliceTick = 0;
 const toggle = (id, on) => $(id).classList.toggle("on", on);
@@ -874,8 +874,10 @@ function drawLabels() {
     p.label.style.left = x + "px"; p.label.style.top = y + "px";
   }
 }
+let seenW = 0, seenH = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  if (innerWidth !== seenW || innerHeight !== seenH) { seenW = innerWidth; seenH = innerHeight; resize(); }
   const t = now / 1000, unit = model.size;
   clockU.value = t % 1000;
   drawOverlay();
