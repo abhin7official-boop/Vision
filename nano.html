@@ -1,0 +1,1015 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Vision Nano</title>
+<style>
+:root{--c:#45d8ff;--bg:#02080e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:radial-gradient(85% 60% at 50% 46%,#06202e 0,var(--bg) 75%);color:var(--c);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:ui-monospace,Menlo,Consolas,monospace}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%}
+video#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;display:none;opacity:.9}
+header{position:fixed;top:10px;left:0;right:0;text-align:center;letter-spacing:.7em;font-size:15px;text-shadow:0 0 18px var(--c);pointer-events:none}
+#tabs{position:fixed;top:44px;left:8px;right:8px;display:flex;gap:6px;justify-content:center}
+button{font:inherit;color:var(--c);background:rgba(0,16,26,.62);border:1px solid var(--c);border-radius:8px;padding:9px 11px;letter-spacing:.12em;font-size:12px;box-shadow:0 0 12px -6px var(--c),inset 0 0 10px -7px var(--c)}
+button.on{background:var(--c);color:#02121b;box-shadow:0 0 16px -2px var(--c)}
+button:active{transform:scale(.96)}
+#card{position:fixed;left:12px;right:12px;top:92px;pointer-events:none;text-shadow:0 0 8px #000,0 0 3px #000}
+#card h2{margin:0 0 4px;font-size:17px;letter-spacing:.14em;font-weight:600}
+#card p{margin:3px 0;font-size:13px;line-height:1.35;color:#bfefff}
+#card .sz{color:#9fffd0;font-size:12px;letter-spacing:.14em}
+#panel{position:fixed;left:10px;right:10px;bottom:12px;display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.row{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;padding:2px;scrollbar-width:none;touch-action:pan-x}
+.row::-webkit-scrollbar{display:none}
+.row button{flex:0 0 auto}
+.row.c{justify-content:center;flex-wrap:wrap;overflow:visible}
+input{flex:1;min-width:0;font:inherit;font-size:14px;color:#dff8ff;background:rgba(0,16,26,.75);border:1px solid var(--c);border-radius:8px;padding:10px;outline:none;user-select:text;-webkit-user-select:text}
+input::placeholder{color:#4e8aa0}
+.hint{font-size:11px;text-align:center;color:#6fb4c9;letter-spacing:.08em}
+#opts{display:flex;flex-direction:column;gap:6px;margin-top:6px;pointer-events:auto}
+#opts button{text-align:left;letter-spacing:.04em;font-size:13px;pointer-events:auto}
+#mic{position:fixed;right:10px;top:150px}
+#lgb{z-index:5;position:fixed;right:10px;top:206px;width:78px;text-align:center;padding:10px 0}
+#mic.live{background:#ff4d6a;border-color:#ff4d6a;color:#fff}
+.hide{display:none!important}
+.dots{display:flex;gap:6px;justify-content:center}.dots i{width:8px;height:8px;border-radius:50%;border:1px solid var(--c);display:block}.dots i.on{background:var(--c);box-shadow:0 0 8px var(--c)}
+
+canvas#bg{position:fixed;inset:0;width:100%;height:100%}
+:root{--g:#ffc857}
+header{top:12px;font-size:13px;letter-spacing:.9em;text-indent:.9em;color:#d9f6ff;text-shadow:0 0 20px var(--c),0 0 3px var(--c)}
+header:after{content:"";display:block;margin:7px auto 0;width:150px;height:1px;background:linear-gradient(90deg,transparent,var(--c),var(--g),var(--c),transparent);animation:sh 3s linear infinite;background-size:200% 100%}
+@keyframes sh{to{background-position:200% 0}}
+#tabs{top:42px;gap:0;padding:3px;border:1px solid rgba(69,216,255,.25);background:rgba(2,16,26,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);left:10px;right:10px;border-radius:2px;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+#tabs button{flex:1;border:0;background:transparent;box-shadow:none;border-radius:0;padding:9px 0;font-size:11px;letter-spacing:.2em;color:#6fb4c9;position:relative}
+#tabs button.on{background:linear-gradient(180deg,rgba(69,216,255,.22),rgba(69,216,255,.04));color:#fff;text-shadow:0 0 10px var(--c);box-shadow:none}
+#tabs button.on:after{content:"";position:absolute;left:18%;right:18%;bottom:0;height:2px;background:linear-gradient(90deg,var(--c),var(--g));box-shadow:0 0 10px var(--g)}
+button{border-radius:0;clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);background:linear-gradient(180deg,rgba(8,40,60,.75),rgba(2,14,24,.8));border:0;box-shadow:inset 0 0 0 1px rgba(69,216,255,.55),inset 0 0 14px -6px var(--c);letter-spacing:.16em;font-size:11px;padding:10px 12px;position:relative;overflow:hidden}
+button:after{content:"";position:absolute;top:0;bottom:0;width:30%;left:-40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.22),transparent);animation:sw 4.5s ease-in-out infinite}
+@keyframes sw{0%,60%{left:-40%}100%{left:140%}}
+button.on{background:linear-gradient(180deg,#7fe6ff,#2bb8e6);color:#02121b;box-shadow:0 0 18px -2px var(--c)}
+#tabs button:after{display:none}
+#card{top:98px;left:12px;right:80px;padding:8px 10px 8px 12px;border-left:2px solid var(--g);background:linear-gradient(90deg,rgba(2,14,24,.72),rgba(2,14,24,0));animation:ci .45s ease-out}
+@keyframes ci{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+#card h2{font-size:15px;letter-spacing:.22em;color:#fff;text-shadow:0 0 12px var(--c)}
+#card p{font-size:12px}
+#mic{top:100px;width:60px;padding:10px 0;text-align:center}
+#lgb{top:150px}
+#mic.live{box-shadow:0 0 0 2px #ff4d6a,0 0 18px #ff4d6a;animation:pl 1.1s ease-in-out infinite}
+@keyframes pl{50%{filter:brightness(1.4)}}
+#boot{position:fixed;inset:0;z-index:50;background:radial-gradient(60% 45% at 50% 50%,#06324a,#010508);display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;animation:bo 2.4s ease-in forwards}
+#boot .r{width:140px;height:140px;border-radius:50%;border:1px solid var(--c);box-shadow:0 0 40px var(--c),inset 0 0 30px -10px var(--c);animation:rr 1.6s ease-out forwards;position:relative}
+#boot .r:before{content:"";position:absolute;inset:14px;border-radius:50%;border:2px dashed var(--g);animation:rot 2s linear infinite}
+#boot .t{margin-top:26px;letter-spacing:.9em;text-indent:.9em;font-size:18px;color:#fff;text-shadow:0 0 22px var(--c);animation:ty 1.2s steps(12) both}
+#boot .s{margin-top:10px;font-size:10px;letter-spacing:.35em;color:var(--g)}
+@keyframes rr{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes rot{to{transform:rotate(360deg)}}
+@keyframes ty{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes bo{0%,70%{opacity:1}100%{opacity:0;visibility:hidden}}
+</style></head><body>
+<div id="boot"><div class="r"></div><div class="t">NANO</div><div class="s">INITIALIZING NANO SYSTEMS</div></div>
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="bg"></canvas>
+<canvas id="gl"></canvas>
+<button id="lgb" class="hide">LEGS</button>
+<canvas id="c"></canvas>
+<header>NANO</header>
+<div id="tabs"></div>
+<div id="card"></div>
+<button id="mic">MIC</button>
+<div id="panel"></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const cv = $("c"), ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  cv.width = Math.max(1, W * DPR); cv.height = Math.max(1, H * DPR); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const g_ = document.getElementById("gl"); g_.width = cv.width; g_.height = cv.height;
+  const b_ = document.getElementById("bg"); b_.width = cv.width; b_.height = cv.height;
+}
+addEventListener("resize", resize); resize();
+
+/* ---------------- particle engine ---------------- */
+const N = 7000;
+const F = n => new Float32Array(n);
+const X = F(N), Y = F(N), Z = F(N), VX = F(N), VY = F(N), VZ = F(N), TX = F(N), TY = F(N), TZ = F(N), DL = F(N);
+const OA = F(N), OR = F(N), OH = F(N), SX = F(N), SY = F(N), SS = F(N);
+const BK = new Uint16Array(N);
+const LV = 8, NB = LV * LV * LV;
+let order = new Int32Array(N), starts = new Int32Array(NB + 1), css = [];
+for (let i = 0; i < N; i++) { OA[i] = Math.random() * 6.283; OR[i] = .7 + Math.random() * .8; OH[i] = Math.random() * 6.283; }
+for (let r = 0; r < LV; r++) for (let g = 0; g < LV; g++) for (let b = 0; b < LV; b++)
+  css[(r * LV + g) * LV + b] = "rgb(" + Math.round(r * 255 / (LV - 1)) + "," + Math.round(g * 255 / (LV - 1)) + "," + Math.round(b * 255 / (LV - 1)) + ")";
+let waitAt = null;
+let mode = "cloud", t0 = 0, spread = 1, zoom = 1, yaw = .4, pitch = .15, energy = 0, now = 0, auto = true, hidden = false;
+const orbit = (i, t) => {
+  const a = OA[i] + t * (.35 + OH[i] * .04), r = OR[i];
+  return [Math.cos(a) * r * 1.2, Math.sin(OH[i] + t * .5) * r * .8, Math.sin(a) * r * 1.2];
+};
+function setTargets(arr, o = {}) {           // arr: Float32Array(N*6) x y z r g b
+  const counts = new Int32Array(NB + 1);
+  for (let i = 0; i < N; i++) {
+    TX[i] = arr[i * 6]; TY[i] = arr[i * 6 + 1]; TZ[i] = arr[i * 6 + 2];
+    const q = v => Math.min(LV - 1, Math.max(0, Math.round(v * (LV - 1))));
+    const b = (q(arr[i * 6 + 3]) * LV + q(arr[i * 6 + 4])) * LV + q(arr[i * 6 + 5]);
+    BK[i] = b; counts[b]++;
+    DL[i] = o.delay ? o.delay(i, TX[i], TY[i], TZ[i]) : Math.random() * .6;
+  }
+  let s = 0; for (let b = 0; b < NB; b++) { starts[b] = s; s += counts[b]; } starts[NB] = s;
+  const fill = starts.slice();
+  for (let i = 0; i < N; i++) order[fill[BK[i]]++] = i;
+  waitAt = o.fromPoint || null;
+  if (o.fromPoint) for (let i = 0; i < N; i++) { const q = orbit(i, 0); X[i] = o.fromPoint[0] + q[0] * .05; Y[i] = o.fromPoint[1] + q[1] * .05; Z[i] = o.fromPoint[2] + q[2] * .05; VX[i] = VY[i] = VZ[i] = 0; }
+  else if (o.fromSwarm) for (let i = 0; i < N; i++) { const p = orbit(i, 0); X[i] = p[0] * 1.6; Y[i] = p[1] * 1.6; Z[i] = p[2] * 1.6; VX[i] = VY[i] = VZ[i] = 0; }
+  mode = "form"; t0 = now;
+}
+function disperse() { mode = "cloud"; }
+function burst(power = .1) {
+  for (let i = 0; i < N; i++) {
+    const a = Math.random() * 6.283, b = Math.random() * 3.14 - 1.57, p = power * (.4 + Math.random());
+    VX[i] += Math.cos(a) * Math.cos(b) * p; VY[i] += Math.sin(b) * p; VZ[i] += Math.sin(a) * Math.cos(b) * p;
+  }
+}
+const pointers = new Map(); let touch = null, pinch0 = 0, spread0 = 1, lastTap = 0;
+cv.addEventListener("pointerdown", e => {
+  cv.setPointerCapture(e.pointerId); pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); spread0 = spread; }
+  const t = performance.now(); if (pointers.size === 1 && t - lastTap < 320) { burst(.12); spread = 1; } lastTap = t;
+  touch = {x: e.clientX, y: e.clientY};
+});
+cv.addEventListener("pointermove", e => {
+  const p = pointers.get(e.pointerId); if (!p) return;
+  if (pointers.size === 1) { yaw += (e.clientX - p.x) * .008; pitch = Math.max(-1.2, Math.min(1.2, pitch + (e.clientY - p.y) * .006)); touch = {x: e.clientX, y: e.clientY}; }
+  p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0 > 10) spread = Math.max(.3, Math.min(2.4, spread0 * d / pinch0)); touch = null; }
+});
+const up = e => { pointers.delete(e.pointerId); if (!pointers.size) touch = null; };
+cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+
+let zoomT = 1;
+
+/* ---------------- cinematic background and HUD ---------------- */
+const bgc = $("bg"), bgx = bgc.getContext("2d");
+const DUST = Array.from({length: 90}, () => ({x: Math.random(), y: Math.random(), z: .3 + Math.random() * .7, p: Math.random() * 6.28}));
+const SPARK = Array.from({length: 80}, () => ({a: Math.random() * 6.283, r: .15 + Math.random() * .95, y: Math.random(), s: .12 + Math.random() * .4, g: Math.random() < .45}));
+const LOG = [[0, "CHEST UNIT ONLINE"], [.18, "NANO STREAM ACTIVE"], [.4, "ARMOUR PLATES LOCKING"], [.62, "WEB SYSTEM SYNCED"], [.8, "HELMET SEALING"], [1, "SUIT ONLINE"]];
+function drawBG(S, cx, cy, dt, el) {
+  const w = W, h = H, show = tab !== "scan" && !hidden; bgc.style.display = show ? "block" : "none"; if (!show) return;
+  bgx.setTransform(DPR, 0, 0, DPR, 0, 0); bgx.globalCompositeOperation = "source-over";
+  const g = bgx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * .8); g.addColorStop(0, tab === "suit" ? "#0a2c42" : "#07263a"); g.addColorStop(.5, "#031019"); g.addColorStop(1, "#010508");
+  bgx.fillStyle = g; bgx.fillRect(0, 0, w, h);
+  bgx.globalCompositeOperation = "lighter";
+  for (const d of DUST) { d.y -= dt * .02 * d.z; if (d.y < 0) d.y = 1; const a = .1 + .25 * Math.abs(Math.sin(now + d.p)); bgx.fillStyle = "rgba(150,225,255," + (a * d.z) + ")"; bgx.fillRect((d.x + Math.sin(now * .3 + d.p) * .012) * w, d.y * h, d.z * 1.8, d.z * 1.8); }
+  if (tab !== "suit") return;
+  const pulse = .75 + .25 * Math.sin(now * 1.6), fy = cy + S * 1.0;
+  let a = bgx.createRadialGradient(cx, cy - S * .1, 0, cx, cy - S * .1, S * 1.7);       // aura behind the suit
+  a.addColorStop(0, "rgba(255,80,60," + .22 * pulse + ")"); a.addColorStop(.35, "rgba(255,170,70," + .1 * pulse + ")"); a.addColorStop(1, "rgba(255,120,60,0)");
+  bgx.fillStyle = a; bgx.fillRect(0, 0, w, h);
+  const sh = bgx.createLinearGradient(0, 0, 0, fy);                                       // light shaft
+  sh.addColorStop(0, "rgba(120,220,255,0)"); sh.addColorStop(.5, "rgba(120,220,255,.06)"); sh.addColorStop(1, "rgba(120,220,255,.12)");
+  bgx.fillStyle = sh; bgx.fillRect(cx - S * .55, 0, S * 1.1, fy);
+  bgx.save(); bgx.translate(cx, fy); bgx.scale(1, .22);                                     // glowing platform
+  let d = bgx.createRadialGradient(0, 0, 0, 0, 0, S * 1.25); d.addColorStop(0, "rgba(120,230,255,.34)"); d.addColorStop(.55, "rgba(60,160,220,.12)"); d.addColorStop(1, "rgba(60,160,220,0)");
+  bgx.fillStyle = d; bgx.beginPath(); bgx.arc(0, 0, S * 1.25, 0, TAU); bgx.fill();
+  for (const [k, c, lw] of [[.5, "255,200,87", 2], [.75, "120,230,255", 1.4], [1.0, "120,230,255", 1], [1.2, "255,200,87", 1]]) {
+    bgx.strokeStyle = "rgba(" + c + "," + (.35 + .2 * Math.sin(now * 2 + k * 5)) + ")"; bgx.lineWidth = lw / .22 * .22 * 1.4; bgx.setLineDash(k === .75 ? [] : [10, 14]); bgx.lineDashOffset = -now * 40 * (k > .9 ? -1 : 1);
+    bgx.beginPath(); bgx.arc(0, 0, S * k * .95, 0, TAU); bgx.stroke();
+  }
+  bgx.setLineDash([]); bgx.strokeStyle = "rgba(120,230,255,.18)"; bgx.lineWidth = 1;
+  for (let i = 0; i < 24; i++) { const an = yaw * 1 + i / 24 * TAU + now * .1; bgx.beginPath(); bgx.moveTo(Math.cos(an) * S * .3, Math.sin(an) * S * .3); bgx.lineTo(Math.cos(an) * S * 1.15, Math.sin(an) * S * 1.15); bgx.stroke(); }
+  bgx.restore();
+  for (const s of SPARK) {                                                                  // energy sparks rising off the platform
+    s.y += dt * s.s * .35; if (s.y > 1) { s.y = 0; s.a = Math.random() * TAU; }
+    const x = cx + Math.cos(s.a + now * .4) * s.r * S * .85, y = fy - s.y * S * 2.3, al = (1 - s.y) * (.35 + .4 * Math.sin(now * 5 + s.a));
+    bgx.fillStyle = s.g ? "rgba(255,200,90," + al + ")" : "rgba(130,230,255," + al + ")"; bgx.fillRect(x, y, 2, 2 + s.y * 4);
+  }
+  if (suitOn && el < (mesh.maxD || 3) + 1.2) {                                              // scan ring climbing the body during the build
+    const f = Math.min(1, el / ((mesh.maxD || 3) + .6)), ry = fy - f * S * 2;
+    bgx.strokeStyle = "rgba(160,240,255," + (.6 * (1 - f * .6)) + ")"; bgx.lineWidth = 2; bgx.shadowColor = "#7df"; bgx.shadowBlur = 14;
+    bgx.beginPath(); bgx.ellipse(cx, ry, S * .62, S * .62 * .2, 0, 0, TAU); bgx.stroke(); bgx.shadowBlur = 0;
+  }
+  bgx.globalCompositeOperation = "source-over";
+}
+function corner(x, y, dx, dy) { ctx.beginPath(); ctx.moveTo(x + dx * 22, y); ctx.lineTo(x, y); ctx.lineTo(x, y + dy * 22); ctx.stroke(); }
+function drawHUD(S, cx, cy, el) {
+  ctx.save(); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.lineWidth = 1.4; ctx.strokeStyle = "rgba(255,200,87,.8)";
+  corner(6, 6, 1, 1); corner(W - 6, 6, -1, 1); corner(6, H - 6, 1, -1); corner(W - 6, H - 6, -1, -1);
+  if (tab === "suit") {
+    const done = suitOn && mesh.count > 0, pct = suitOn ? Math.min(1, Math.max(0, el / ((mesh.maxD || 4) + 1.1))) : 0;
+    ctx.strokeStyle = "rgba(110,225,255,.3)"; ctx.lineWidth = 1.2;
+    for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.arc(cx, cy, S * 1.14, now * .3 + k * 1.047, now * .3 + k * 1.047 + .65); ctx.stroke(); }
+    ctx.strokeStyle = "rgba(255,200,87,.28)";
+    for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(cx, cy, S * 1.24, -now * .22 + k * 1.571, -now * .22 + k * 1.571 + .5); ctx.stroke(); }
+    ctx.font = "9px ui-monospace,Menlo,Consolas,monospace"; ctx.fillStyle = "rgba(150,235,255,.8)";
+    const j = v => (v + Math.sin(now * 3.1 + v) * .3).toFixed(1);
+    if (done) {
+      ctx.textAlign = "left"; [["NANO COUNT", (pct * 7.24).toFixed(2) + "B"], ["ARMOUR LOCK", Math.round(pct * 100) + "%"], ["CORE", "ONLINE"], ["LINK", "VISION-01"]].forEach((l, i) => { ctx.fillStyle = "rgba(255,200,87,.85)"; ctx.fillText(l[0], 14, H * .36 + i * 26); ctx.fillStyle = "rgba(190,245,255,.95)"; ctx.fillText(l[1], 14, H * .36 + i * 26 + 11); });
+      ctx.textAlign = "right"; [["INTEGRITY", j(99.6) + "%"], ["POWER", j(98.2) + "%"], ["THERMAL", j(36.4) + " C"], ["WEB SYS", "ARMED"]].forEach((l, i) => { ctx.fillStyle = "rgba(255,200,87,.85)"; ctx.fillText(l[0], W - 14, H * .36 + i * 26 + 70); ctx.fillStyle = "rgba(190,245,255,.95)"; ctx.fillText(l[1], W - 14, H * .36 + i * 26 + 81); });
+      const lines = LOG.filter(l => pct >= l[0]).slice(-4);
+      ctx.textAlign = "left"; lines.forEach((l, i) => { ctx.fillStyle = "rgba(190,245,255," + (i === lines.length - 1 ? 1 : .55) + ")"; ctx.fillText("> " + l[1], 14, H - 178 + i * 12); });
+      const bw = W * .56, bx = (W - bw) / 2, by = H - 200;
+      ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,200,87,.9)"; ctx.fillText(pct >= 1 ? "NANO DEPLOYMENT COMPLETE" : "NANO DEPLOYMENT  " + Math.round(pct * 100) + "%", W / 2, by - 6);
+      ctx.fillStyle = "rgba(110,225,255,.15)"; ctx.fillRect(bx, by, bw, 3); const gr = ctx.createLinearGradient(bx, 0, bx + bw, 0); gr.addColorStop(0, "#45d8ff"); gr.addColorStop(1, "#ffc857"); ctx.fillStyle = gr; ctx.fillRect(bx, by, bw * pct, 3);
+    }
+  }
+  ctx.restore();
+}
+
+let halos = [];     // glowing spots drawn on top (arc reactor, eyes)
+let last = performance.now();
+function frame(tm) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (tm - last) / 1000); last = tm; now = tm / 1000;
+  const f = dt * 60, el = now - t0;
+  if (auto && !pointers.size) yaw += .003 * f;
+  ctx.globalCompositeOperation = "source-over";
+  if (hidden) { ctx.clearRect(0, 0, W, H); return; }
+  if (tab === "suit") ctx.clearRect(0, 0, W, H); else { ctx.globalCompositeOperation = "destination-out"; ctx.fillStyle = "rgba(0,0,0,.34)"; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = "source-over"; }
+  const S = Math.min(W * .42, H * .3) * zoom, cx = W / 2, cy = H * .5 + 10;
+  const cy_ = Math.cos(yaw), sy_ = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  zoom += (zoomT - zoom) * Math.min(1, dt * 2.5);
+  drawBG(S, cx, cy, dt, el);
+  drawMesh(S, cy_, sy_, cp, sp, el, dt);
+  const meshShown = tab === "suit" && mesh.count > 0 && GLOK, pa = meshShown ? Math.max(1 - .93 * (mesh.ready * mesh.ready * (3 - 2 * mesh.ready)), streamUntil > now ? .85 : 0) : 1;
+  const damp = Math.pow(.84, f), k = .05 * f, e = energy;
+  // screen -> model vectors for finger pushes
+  const ex = [cy_, 0, -sy_], ey = [sy_ * sp, cp, cy_ * sp];
+  for (let i = 0; i < N; i++) {
+    let tx, ty, tz;
+    if (mode === "cloud" || el < DL[i]) { const o = orbit(i, now); if (waitAt && mode === "form") { tx = waitAt[0] + o[0] * .1; ty = waitAt[1] + o[1] * .1; tz = waitAt[2] + o[2] * .1; } else { tx = o[0]; ty = o[1]; tz = o[2]; } }
+    else { tx = TX[i] * spread; ty = TY[i] * spread; tz = TZ[i] * spread; }
+    const dx = tx - X[i], dy = ty - Y[i], dz = tz - Z[i];
+    const sw = Math.min(1, Math.hypot(dx, dy, dz)) * .012 * f;
+    VX[i] = (VX[i] + dx * k - Z[i] * sw) * damp; VY[i] = (VY[i] + dy * k) * damp; VZ[i] = (VZ[i] + dz * k + X[i] * sw) * damp;
+    X[i] += VX[i] * f; Y[i] += VY[i] * f; Z[i] += VZ[i] * f;
+    if (e > 0) { X[i] += (Math.random() - .5) * .02 * e; Y[i] += (Math.random() - .5) * .02 * e; Z[i] += (Math.random() - .5) * .02 * e; }
+    const x1 = X[i] * cy_ + Z[i] * sy_, z1 = -X[i] * sy_ + Z[i] * cy_;
+    const y1 = Y[i] * cp - z1 * sp, z2 = Y[i] * sp + z1 * cp;
+    const s = 4 / (4 - z2);
+    const px = cx + x1 * s * S, py = cy - y1 * s * S;
+    if (touch) {
+      const ddx = px - touch.x, ddy = py - touch.y, d2 = ddx * ddx + ddy * ddy;
+      if (d2 < 7000) {
+        const w = (1 - d2 / 7000) * .02 * f / Math.max(.3, s), mx = ddx * w * .06, my = -ddy * w * .06;
+        VX[i] += ex[0] * mx + ey[0] * my; VY[i] += ex[1] * mx + ey[1] * my; VZ[i] += ex[2] * mx + ey[2] * my;
+      }
+    }
+    SX[i] = px; SY[i] = py; SS[i] = 1.1 + 1.5 * s * (S / 150 > 1.6 ? 1.6 : S / 150);
+  }
+  const solid = tab === "suit" && !meshShown;
+  ctx.globalCompositeOperation = solid ? "source-over" : "lighter"; ctx.globalAlpha = solid ? 1 : (meshShown ? .85 * pa : .88);
+  for (let b = 0; b < NB; b++) {
+    const a = starts[b], z = starts[b + 1]; if (a === z) continue;
+    ctx.fillStyle = css[b];
+    for (let j = a; j < z; j++) { const i = order[j], s = solid ? SS[i] * 1.15 : SS[i]; ctx.fillRect(SX[i] - s / 2, SY[i] - s / 2, s, s); }
+  }
+  ctx.globalAlpha = 1;
+  if (halos.length && mode === "form") {
+    for (const h of halos) {
+      if (!h.always && el < 2.2) continue;
+      const ha = h.always ? Math.max(0, Math.min(1, (mesh.maxD + 1.4 - el) / .9)) : 1; if (ha <= 0) continue; ctx.globalAlpha = ha;
+      const x0 = h.p[0] * spread, y0 = h.p[1] * spread, z0 = h.p[2] * spread;
+      const x1 = x0 * cy_ + z0 * sy_, z1 = -x0 * sy_ + z0 * cy_, y1 = y0 * cp - z1 * sp, z2 = y0 * sp + z1 * cp, s = 4 / (4 - z2);
+      const px = cx + x1 * s * S, py = cy - y1 * s * S, r = h.r * S * s * (1 + (h.always ? .25 * Math.sin(now * 9) : .18 * Math.sin(now * 3 + h.p[0] * 9)));
+      const g = ctx.createRadialGradient(px, py, 0, px, py, r);
+      g.addColorStop(0, h.c + "cc"); g.addColorStop(1, h.c + "00");
+      ctx.fillStyle = g; ctx.fillRect(px - r, py - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.globalCompositeOperation = "source-over";
+  drawHUD(S, cx, cy, el);
+}
+
+/* ---------------- shape generators ---------------- */
+const rnd = Math.random, TAU = Math.PI * 2;
+const hex = s => { const m = /^#?([0-9a-f]{6})$/i.exec(String(s || "")); const v = m ? parseInt(m[1], 16) : 0x45d8ff; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
+const CY = [.27, .85, 1], MG = [1, .35, .8], GD = [1, .78, .25], WH = [1, 1, 1], GR = [.4, 1, .6], RD = [1, .35, .3], OR_ = [1, .6, .2];
+const sph = () => { const u = rnd() * 2 - 1, a = rnd() * TAU, r = Math.sqrt(1 - u * u); return [r * Math.cos(a), u, r * Math.sin(a)]; };
+function build(fn) { const a = new Float32Array(N * 6); for (let i = 0; i < N; i++) { const p = fn(i); a.set(p, i * 6); } return a; }
+const mix = (c, d, t) => [c[0] + (d[0] - c[0]) * t, c[1] + (d[1] - c[1]) * t, c[2] + (d[2] - c[2]) * t];
+const jit = (p, j) => [p[0] + (rnd() - .5) * j, p[1] + (rnd() - .5) * j, p[2] + (rnd() - .5) * j];
+function lattice(nodes, bonds, colors) {     // nodes: [[x,y,z]], bonds: [[a,b]]
+  return build(i => {
+    if (rnd() < .45) { const k = (rnd() * nodes.length) | 0, p = jit(nodes[k], .05), c = colors(k); return [...p, ...c]; }
+    const b = bonds[(rnd() * bonds.length) | 0], t = rnd(), A = nodes[b[0]], B = nodes[b[1]];
+    const p = jit([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t], .02);
+    return [...p, ...mix(colors(b[0]), colors(b[1]), t).map(v => v * .7)];
+  });
+}
+const SHAPES = {
+  sphere: () => build(() => { const p = sph(); return [p[0] * .85, p[1] * .85, p[2] * .85, ...mix(CY, MG, (p[1] + 1) / 2)]; }),
+  dna: () => build(i => {
+    const t = rnd() * 2 - 1, ang = t * 3.4 * Math.PI;
+    if (rnd() < .66) { const s = rnd() < .5 ? 0 : Math.PI, p = jit([.42 * Math.cos(ang + s), t * .95, .42 * Math.sin(ang + s)], .05); return [...p, ...(s ? MG : CY)]; }
+    const u = rnd(), a = [.42 * Math.cos(ang), t * .95, .42 * Math.sin(ang)], b = [-a[0], a[1], -a[2]];
+    return [...jit([a[0] + (b[0] - a[0]) * u, a[1], a[2] + (b[2] - a[2]) * u], .03), ...mix(GD, WH, u)];
+  }),
+  cube: () => build(() => {
+    const f = (rnd() * 3) | 0, s = rnd() < .5 ? -1 : 1; let p = [rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1];
+    if (rnd() < .3) { const g = (f + 1 + ((rnd() * 2) | 0)) % 3; p[g] = rnd() < .5 ? -1 : 1; }
+    p[f] = s; return [p[0] * .6, p[1] * .6, p[2] * .6, ...mix(CY, WH, rnd() * .5)];
+  }),
+  torus: () => build(() => { const a = rnd() * TAU, b = rnd() * TAU, R = .62, r = .26; return [(R + r * Math.cos(b)) * Math.cos(a), r * Math.sin(b), (R + r * Math.cos(b)) * Math.sin(a), ...mix(CY, GR, (Math.sin(b) + 1) / 2)]; }),
+  atom: () => build(i => {
+    if (rnd() < .2) { const p = sph(), r = .17 * Math.cbrt(rnd()); return [p[0] * r, p[1] * r, p[2] * r, ...(rnd() < .5 ? RD : CY)]; }
+    const o = (rnd() * 3) | 0, a = rnd() * TAU, tilt = [0, 1.05, -1.05][o], ex = Math.cos(a) * .88, ey = Math.sin(a) * .34;
+    const x = ex, y = ey * Math.cos(tilt), z = ey * Math.sin(tilt) * 1;
+    const isE = rnd() < .08; return [...jit([x * Math.cos(o * 1.05) - z * Math.sin(o * 1.05), y, x * Math.sin(o * 1.05) + z * Math.cos(o * 1.05)], isE ? .12 : .02), ...(isE ? WH : mix(CY, MG, o / 2))];
+  }),
+  tube: () => {
+    const nodes = [], bonds = [], K = 14, R = 17, idx = (j, k) => j * K + ((k % K) + K) % K;
+    for (let j = 0; j < R; j++) for (let k = 0; k < K; k++) { const a = (k + (j % 2) * .5) * TAU / K; nodes.push([.42 * Math.cos(a), -.95 + j * .118, .42 * Math.sin(a)]); }
+    for (let j = 0; j < R; j++) for (let k = 0; k < K; k++) { bonds.push([idx(j, k), idx(j, k + 1)]); if (j + 1 < R) bonds.push([idx(j, k), idx(j + 1, j % 2 ? k + 1 : k - 1)]); if (j + 1 < R) bonds.push([idx(j, k), idx(j + 1, k)]); }
+    return lattice(nodes, bonds, k => mix(CY, GR, (nodes[k][1] + 1) / 2));
+  },
+  graphene: () => {
+    const nodes = [], bonds = [], C = 13, Rw = 14, id = (c, r) => r * C + c;
+    for (let r = 0; r < Rw; r++) for (let c = 0; c < C; c++) { const x = (c + (r % 2) * .5 - C / 2) * .15, z = (r - Rw / 2) * .13; nodes.push([x, .1 * Math.sin(x * 4) * Math.cos(z * 4), z]); }
+    for (let r = 0; r < Rw; r++) for (let c = 0; c < C; c++) { if (c + 1 < C) bonds.push([id(c, r), id(c + 1, r)]); if (r + 1 < Rw) { bonds.push([id(c, r), id(c, r + 1)]); const c2 = c + (r % 2 ? 1 : -1); if (c2 >= 0 && c2 < C) bonds.push([id(c, r), id(c2, r + 1)]); } }
+    return lattice(nodes, bonds, () => CY);
+  },
+  lattice: () => {
+    const nodes = [], bonds = [], n = 4, id = (a, b, c) => (a * n + b) * n + c;
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) for (let c = 0; c < n; c++) nodes.push([(a - 1.5) * .42, (b - 1.5) * .42, (c - 1.5) * .42]);
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) for (let c = 0; c < n; c++) { if (a + 1 < n) bonds.push([id(a, b, c), id(a + 1, b, c)]); if (b + 1 < n) bonds.push([id(a, b, c), id(a, b + 1, c)]); if (c + 1 < n) bonds.push([id(a, b, c), id(a, b, c + 1)]); }
+    return lattice(nodes, bonds, k => ((k >> 4) + (k >> 2) + k) % 2 ? GD : CY);
+  },
+  virus: () => {
+    const dirs = Array.from({length: 16}, (_, i) => { const y = 1 - (i + .5) / 8, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996; return [r * Math.cos(a), y, r * Math.sin(a)]; });
+    return build(() => {
+      if (rnd() < .55) { const p = sph(); return [p[0] * .52, p[1] * .52, p[2] * .52, ...mix(OR_, RD, rnd())]; }
+      const d = dirs[(rnd() * dirs.length) | 0], r = .52 + rnd() * .42; const knob = rnd() < .3;
+      const p = knob ? jit([d[0] * .98, d[1] * .98, d[2] * .98], .14) : jit([d[0] * r, d[1] * r, d[2] * r], .03);
+      return [...p, ...(knob ? GD : mix(RD, WH, .3))];
+    });
+  },
+  cell: () => build(() => {
+    const k = rnd(); const p = sph();
+    if (k < .4) return [p[0] * .9, p[1] * .9, p[2] * .9, ...mix(GR, CY, rnd() * .6)];
+    if (k < .6) { const r = .28 * Math.cbrt(rnd()); return [p[0] * r, p[1] * r, p[2] * r, ...MG]; }
+    const c = [[.45, .2, .2], [-.4, -.3, .35], [.1, -.5, -.35], [-.3, .4, -.3]][(rnd() * 4) | 0], r = .12 * Math.cbrt(rnd());
+    return [c[0] + p[0] * r, c[1] + p[1] * r, c[2] + p[2] * r, ...mix(OR_, GD, rnd())];
+  }),
+};
+const ALIAS = {nanotube: "tube", carbon: "tube", sheet: "graphene", crystal: "lattice", ring: "torus", helix: "dna", capsule: "sphere", bacteria: "cell"};
+const INFO = {
+  sphere: ["NANOSPHERE", "Tiny hollow or solid balls, 1 to 100 nm wide. They carry medicine inside the body."],
+  dna: ["DNA HELIX", "Two strands only 2 nm wide hold the whole genetic code. DNA is also used to build nano machines."],
+  cube: ["NANOCUBE", "Metal cubes just a few nanometres wide. Their flat faces make very strong catalysts."],
+  torus: ["NANORING", "Rings of molecules or metal. They trap light and make tiny magnets."],
+  atom: ["ATOM", "A nucleus 100,000 times smaller than the atom, with electrons around it. About 0.1 nm wide."],
+  tube: ["CARBON NANOTUBE", "A rolled sheet of carbon. 100 times stronger than steel at one sixth of the weight."],
+  graphene: ["GRAPHENE", "One layer of carbon atoms in a honeycomb. 1 atom thick, strong and a great conductor."],
+  lattice: ["CRYSTAL LATTICE", "Atoms stacked in a repeating grid, like in salt. Nano materials change when the grid is tiny."],
+  virus: ["VIRUS", "About 100 nm across. A protein shell with spikes that lock onto cells."],
+  cell: ["CELL", "A living cell is 10,000 nm wide. Inside are many nano machines, like the ribosome."],
+};
+const norm = s => { s = String(s || "").toLowerCase().replace(/[^a-z]/g, ""); return SHAPES[s] ? s : ALIAS[s] || null; };
+
+/* ---------------- parts sampler (suit, builds) ---------------- */
+function rotP(p, r) {     // three.js XYZ euler: Rx(Ry(Rz(v)))
+  let [x, y, z] = p; const [a, b, c] = r.map(d => d * Math.PI / 180);
+  let t = x * Math.cos(c) - y * Math.sin(c); y = x * Math.sin(c) + y * Math.cos(c); x = t;
+  t = x * Math.cos(b) + z * Math.sin(b); z = -x * Math.sin(b) + z * Math.cos(b); x = t;
+  t = y * Math.cos(a) - z * Math.sin(a); z = y * Math.sin(a) + z * Math.cos(a); y = t;
+  return [x, y, z];
+}
+function alignAxis(v, d) {      // turn a part that points along y so that it points along d
+  const L = Math.hypot(d[0], d[1], d[2]) || 1, a = d[0] / L, b = d[1] / L, c = d[2] / L;
+  if (b > .9999) return v; if (b < -.9999) return [v[0], -v[1], -v[2]];
+  const m = Math.hypot(c, a), k = [c / m, 0, -a / m], s = Math.sqrt(1 - b * b), dot = k[0] * v[0] + k[2] * v[2];
+  return [v[0] * b + (k[1] * v[2] - k[2] * v[1]) * s + k[0] * dot * (1 - b), v[1] * b + (k[2] * v[0] - k[0] * v[2]) * s, v[2] * b + (k[0] * v[1] - k[1] * v[0]) * s + k[2] * dot * (1 - b)];
+}
+function surf(shape, s0, taper) {
+  const s = s0; s.taper = taper;
+  shape = String(shape || "box").toLowerCase();
+  if (shape === "sphere") { const p = sph(); return [p[0] * s[0] / 2, p[1] * s[1] / 2, p[2] * s[2] / 2]; }
+  if (shape === "dome") { const p = sph(); return [p[0] * s[0] / 2, Math.abs(p[1]) * s[1], p[2] * s[2] / 2]; }
+  if (shape === "torus") { const a = rnd() * TAU, b = rnd() * TAU; return [(.38 + .12 * Math.cos(b)) * Math.cos(a) * s[0], .12 * Math.sin(b) * s[1] * 2, (.38 + .12 * Math.cos(b)) * Math.sin(a) * s[0]]; }
+  if (shape === "cylinder" || shape === "tube" || shape === "cone" || shape === "capsule") {
+    const t = rnd(), a = rnd() * TAU, r = shape === "cone" ? .5 * (1 - t) : .5 * (1 + ((s.taper || 1) - 1) * t);
+    if (shape !== "tube" && rnd() < .12) { const rr = Math.sqrt(rnd()) * .5; return [Math.cos(a) * rr * s[0], (rnd() < .5 ? -.5 : .5) * s[1], Math.sin(a) * rr * s[2]]; }
+    return [Math.cos(a) * r * s[0], (t - .5) * s[1], Math.sin(a) * r * s[2]];
+  }
+  const ar = [s[1] * s[2], s[0] * s[2], s[0] * s[1]], tot = ar[0] + ar[1] + ar[2] || 1; let q = rnd() * tot, f = 0;
+  if (q > ar[0]) { q -= ar[0]; f = 1; if (q > ar[1]) f = 2; }
+  const p = [(rnd() - .5) * s[0], (rnd() - .5) * s[1], (rnd() - .5) * s[2]]; p[f] = (rnd() < .5 ? -.5 : .5) * s[f]; return p;
+}
+const num3 = (v, d) => Array.isArray(v) && v.length >= 3 ? v.slice(0, 3).map((x, i) => Number.isFinite(+x) ? +x : d[i]) : d;
+function partsCloud(parts) {
+  const list = parts.slice(0, 120).map(q => {
+    const size = num3(q.size, [.2, .2, .2]).map(v => Math.max(.02, Math.min(2.2, v))), c = hex(q.color);
+    const glow = (c[2] > .85 && c[1] > .85) || (c[0] > .95 && c[1] > .95 && c[2] > .95);
+    const area = Math.pow(Math.max(.002, 2 * (size[0] * size[1] + size[1] * size[2] + size[0] * size[2])), .8) * (glow ? 3 : 1);
+    return {name: String(q.name || ""), shape: q.shape, size, pos: num3(q.pos, [0, 0, 0]), rot: num3(q.rot, [0, 0, 0]), axis: Array.isArray(q.axis) && q.axis.length >= 3 ? q.axis.slice(0, 3).map(Number) : null, taper: +q.taper || 1, c, area, glow};
+  });
+  const cum = []; let tot = 0; for (const p of list) { tot += p.area; cum.push(tot); }
+  const owner = new Int32Array(N);
+  const cloud = build(i => {
+    let q = rnd() * tot, lo = 0, hi = cum.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < q) lo = m + 1; else hi = m; }
+    const p = list[lo]; owner[i] = lo;
+    const sf = surf(p.shape, p.size, p.taper), v = p.axis ? alignAxis(sf, p.axis) : rotP(sf, p.rot), br = .85 + rnd() * .3;
+    return [v[0] + p.pos[0] + (rnd() - .5) * .006, v[1] + p.pos[1] + (rnd() - .5) * .006, v[2] + p.pos[2] + (rnd() - .5) * .006, Math.min(1, p.c[0] * br), Math.min(1, p.c[1] * br), Math.min(1, p.c[2] * br)];
+  });
+  return {cloud, owner, list};
+}
+
+const C_ = {red: "#a80f1a", dark: "#5e0a12", blk: "#0b0d15", gold: "#e0a82e", gold2: "#b8861f", mt: "#aeb4c0", wht: "#ffffff", cy: "#7df9ff"};
+const ell = (name, p, s, color, rot) => ({name, shape: "sphere", pos: p, size: s, rot: rot || [0, 0, 0], color});
+const ball = (name, p, r, color) => ell(name, p, [r * 2, r * 2, r * 2], color);
+const box = (name, p, s, color, rot) => ({name, shape: "box", pos: p, size: s, rot: rot || [0, 0, 0], color});
+const seg = (name, a, b, r0, r1, color, shape) => { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], len = Math.hypot(d[0], d[1], d[2]) || .01; return {name, shape: shape || "capsule", pos: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], size: [r0 * 2, len, r0 * 2], taper: r1 / r0, rot: [0, 0, 0], axis: d, color}; };
+const ring = (name, y, x, r, color) => ({name, shape: "cylinder", pos: [x, y, 0], size: [r * 2, .018, r * 2], rot: [0, 0, 0], color});
+function spiderBody() {          // the Iron Spider statue: slim, glossy red, navy-black and gold
+  const P = [], S = [-1, 1], R = C_.red, K = C_.blk, G = C_.gold, G2 = C_.gold2, ln = (n, a, b, c, r) => P.push(seg(n, a, b, r || .0045, r || .0045, c));
+  P.push(ell("head", [0, .845, 0], [.185, .25, .215], R), ell("jaw", [0, .775, .025], [.135, .15, .165], R));
+  for (const s of S) {
+    P.push(box("lensRim", [s * .05, .86, .097], [.108, .066, .02], K, [0, 0, -s * 28]), ell("lens", [s * .05, .861, .105], [.096, .05, .016], C_.wht, [0, 0, -s * 28]),
+      ell("ear", [s * .095, .84, -.01], [.03, .07, .06], R));
+    ln("maskLine", [s * .04, .915, .1], [s * .08, .965, .07], K, .004); ln("maskLine", [s * .085, .8, .09], [s * .05, .745, .1], K, .004); ln("maskLine", [s * .05, .81, .105], [s * .03, .74, .105], K, .004);
+    ln("maskLine", [s * .03, .93, .092], [s * .01, .89, .105], K, .004); ln("maskLine", [s * .07, .86, .1], [s * .095, .8, .09], K, .004);
+  }
+  ln("maskLine", [0, .935, .095], [0, .98, .07], K, .004); ln("maskLine", [-.065, .775, .108], [.065, .775, .108], K, .004); ln("maskLine", [-.045, .74, .112], [.045, .74, .112], K, .004);
+  P.push(seg("neck", [0, .63, 0], [0, .76, 0], .056, .05, R)); ln("web", [-.04, .68, .05], [.04, .68, .05], K);
+  P.push(ell("chest", [0, .5, 0], [.4, .3, .22], R), ell("abs", [0, .22, 0], [.27, .36, .18], R), ell("waist", [0, .06, 0], [.3, .09, .2], K), ell("hips", [0, -.06, 0], [.33, .22, .2], K));
+  P.push(ell("plate", [0, .47, .1], [.15, .2, .03], K));
+  const hx = [[0, .575], [.075, .53], [.075, .41], [0, .365], [-.075, .41], [-.075, .53]];
+  for (let k = 0; k < 6; k++) ln("trim", [hx[k][0], hx[k][1], .115], [hx[(k + 1) % 6][0], hx[(k + 1) % 6][1], .115], G, .005);
+  for (const s of S) {
+    // black bands of the big spider shape, outlined in gold: plate to shoulder and down the ribs
+    ln("band", [s * .075, .545, .105], [s * .21, .625, .082], K, .028); ln("trim", [s * .075, .585, .108], [s * .21, .665, .088], G, .0048); ln("trim", [s * .08, .505, .108], [s * .225, .58, .085], G, .0048);
+    ln("band", [s * .095, .5, .1], [s * .14, .14, .08], K, .03); ln("trim", [s * .125, .5, .105], [s * .17, .15, .085], G, .0048); ln("trim", [s * .07, .46, .105], [s * .105, .14, .085], G, .0048);
+    P.push(ell("shoulder", [s * .26, .585, 0], [.16, .15, .17], K), ball("shoulderBall", [s * .27, .575, 0], .06, R));
+    ln("trim", [s * .17, .66, .04], [s * .32, .62, .01], G, .006); ln("trim", [s * .2, .52, .09], [s * .33, .55, .05], G, .005);
+    ln("web", [s * .03, .6, .108], [s * .09, .65, .1], K); ln("web", [s * .05, .62, .105], [s * .16, .66, .08], K); ln("web", [s * .02, .56, .11], [s * .075, .6, .11], K);
+  }
+  for (const y of [.14, .2, .26, .32]) ln("web", [-.1, y, .092], [.1, y, .092], K, .004);
+  ln("web", [0, .1, .095], [0, .36, .095], K, .004); ln("web", [-.05, .1, .095], [-.05, .34, .095], K, .0035); ln("web", [.05, .1, .095], [.05, .34, .095], K, .0035);
+  ln("trim", [-.15, .095, .1], [.15, .095, .1], G2, .005);
+  for (const s of S) {
+    P.push(seg("upperArm", [s * .31, .54, 0], [s * .34, .27, 0], .056, .046, K), seg("upperArmIn", [s * .3, .52, .02], [s * .325, .3, .035], .025, .02, R), ell("elbow", [s * .345, .245, -.005], [.095, .095, .095], K),
+      seg("forearm", [s * .345, .23, 0], [s * .365, -.03, 0], .05, .036, R), seg("bracer", [s * .355, .09, 0], [s * .366, -.035, 0], .058, .05, G),
+      box("fin", [s * .405, .02, 0], [.012, .17, .07], G, [0, 0, -s * 8]), seg("forearmTube", [s * .335, .19, .042], [s * .35, .0, .036], .007, .007, K),
+      ell("glove", [s * .37, -.115, .005], [.062, .105, .048], R));
+    ln("web", [s * .345, .2, .045], [s * .36, .1, .04], K, .004);
+    for (let f = 0; f < 4; f++) P.push(seg("finger", [s * (.37 + (f - 1.5) * .015), -.15, .005], [s * (.37 + (f - 1.5) * .017), -.225 + (f % 3 ? 0 : .012), .015], .008, .006, R));
+    P.push(seg("thumb", [s * .345, -.095, .02], [s * .338, -.15, .035], .01, .007, R));
+    P.push(seg("thigh", [s * .085, -.1, 0], [s * .097, -.45, 0], .082, .058, K), ell("knee", [s * .099, -.47, .02], [.1, .1, .105], K),
+      seg("shin", [s * .1, -.49, 0], [s * .1, -.7, 0], .056, .044, K),
+      seg("boot", [s * .1, -.9, .0], [s * .1, -.6, 0], .045, .058, R), ell("foot", [s * .1, -.945, .07], [.11, .09, .25], R), ell("toe", [s * .1, -.95, .16], [.095, .07, .08], R), box("sole", [s * .1, -.985, .06], [.115, .025, .26], K));
+    ln("trim", [s * .042, -.62, .05], [s * .1, -.67, .062], G, .005); ln("trim", [s * .158, -.62, .05], [s * .1, -.67, .062], G, .005); ln("trim", [s * .1, -.67, .062], [s * .1, -.78, .055], G, .004);
+    ln("trim", [s * .165, -.12, .03], [s * .17, -.42, .02], G, .004); ln("web", [s * .1, -.7, .056], [s * .1, -.9, .05], K, .004);
+  }
+  return P;
+}
+function spiderLegs(ext) {       // the four mechanical legs; same parts in both poses so the app can slide between them
+  const P = [], add = (a, d) => [a[0] + d[0], a[1] + d[1], a[2] + d[2]], lp = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  for (let k = 0; k < 4; k++) {
+    const s = k % 2 ? 1 : -1, j = k >> 1, B = [s * .11, .6 - j * .2, -.14]; let P1, P2, P3;
+    if (ext) { P1 = add(B, [s * .18, j ? -.04 : .14, -.1]); P3 = j ? [s * .97, -.95, .06] : [s * .9, 1.28, -.14]; P2 = lp(P1, P3, .42); P2[2] -= .02; }
+    else { P1 = add(B, [s * .1, .12 - j * .1, -.12]); P2 = add(P1, [s * .1, -.2, -.08]); P3 = add(P2, [s * .03, -.3, -.04]); }
+    const d = [P3[0] - P2[0], P3[1] - P2[1], P3[2] - P2[2]], L = Math.hypot(...d) || 1, tip = add(P3, [d[0] / L * .24, d[1] / L * .24, d[2] / L * .24]);
+    P.push(ball("legBase", B, .046, C_.blk), seg("legArm", B, P1, .04, .034, C_.gold), ball("legJoint", P1, .044, C_.gold2), seg("legArm", P1, P2, .032, .028, C_.blk), ball("legJoint", P2, .036, C_.gold2), seg("legArm", P2, P3, .03, .02, C_.gold), seg("legTip", P3, tip, .022, .002, C_.gold, "cone"));
+    for (const f of [.25, .6]) { const c = lp(P1, P2, f); P.push({name: "legRing", shape: "cylinder", pos: c, size: [.086, .03, .086], rot: [0, 0, 0], axis: [P2[0] - P1[0], P2[1] - P1[1], P2[2] - P1[2]], color: C_.gold}); }
+    for (const f of [.35, .7]) { const c = lp(P2, P3, f); P.push({name: "legRing", shape: "cylinder", pos: c, size: [.064, .026, .064], rot: [0, 0, 0], axis: [P3[0] - P2[0], P3[1] - P2[1], P3[2] - P2[2]], color: C_.gold}); }
+  }
+  return P;
+}
+function suitPair() { const b = spiderBody(); return {a: b.concat(spiderLegs(false)), b: b.concat(spiderLegs(true))}; }
+let legsOut = false, customSuit = null, streamUntil = 0;
+try { const s = JSON.parse(localStorage.getItem("nano_suit") || "null"); if (s && Array.isArray(s.parts) && s.parts.length > 9) customSuit = s; } catch (e) {}
+let suitOn = false;
+
+/* ---------------- solid 3D renderer for the suit (WebGL) ---------------- */
+const glc = $("gl"); let gl = null, glProg = null, glU = {}, glTex = null, glBuf = null, glIdx = null, glIdxType = 0, glStride = 22 * 4;
+try { gl = glc.getContext("webgl", {alpha: true, antialias: true, premultipliedAlpha: true}); } catch (e) { gl = null; }
+const GL_VS = `attribute vec3 aP; attribute vec3 aN; attribute vec3 aC; attribute vec4 aM; attribute vec2 aE; attribute float aI; attribute vec3 aQ; attribute vec3 aQN;
+uniform vec4 uV; uniform vec4 uS; uniform float uK; uniform float uLeg; uniform float uEl; uniform float uAlpha; uniform float uInst; uniform float uMir;
+varying vec3 vNm; varying vec3 vC; varying vec3 vP; varying vec4 vM; varying vec2 vE; varying float vB;
+void main(){
+  float cy = uV.x, sy = uV.y, cp = uV.z, sp = uV.w;
+  vec3 p = mix(aP, aQ, uLeg) * uK; if (uMir > 0.5) p.y = -2.0 * uK - p.y;
+  float x1 = p.x * cy + p.z * sy, z1 = -p.x * sy + p.z * cy;
+  float y1 = p.y * cp - z1 * sp, z2 = p.y * sp + z1 * cp;
+  float s = 4.0 / (4.0 - z2);
+  gl_Position = vec4(x1 * s * uS.x, y1 * s * uS.y + uS.z, -z2 * 0.2, 1.0);
+  vNm = mix(aN, aQN, uLeg); if (uMir > 0.5) vNm.y = -vNm.y; vC = aC; vP = mix(aP, aQ, uLeg); vM = aM; vE = aE; vB = (uInst > 0.5 ? 1.0 : clamp((uEl - aI) / 1.1, 0.0, 1.0)) * uAlpha;
+}`;
+const GL_FS = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec3 vNm; varying vec3 vC; varying vec3 vP; varying vec4 vM; varying vec2 vE; varying float vB;
+uniform vec4 uV; uniform sampler2D uTex; uniform vec4 uHead; uniform vec3 uHair; uniform float uMir;
+float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vn(vec3 x){
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+vec3 viewN(vec3 n){
+  float cy = uV.x, sy = uV.y, cp = uV.z, sp = uV.w;
+  float nx = n.x * cy + n.z * sy, nz = -n.x * sy + n.z * cy;
+  return vec3(nx, n.y * cp - nz * sp, n.y * sp + nz * cp);
+}
+void main(){
+  float hs = h3(floor(vP * 170.0) + vec3(7.0));
+  if (vB < 0.999 && hs > vB) discard;
+  float edge = vB < 0.999 ? smoothstep(vB - 0.16, vB, hs) : 0.0;
+  vec3 col = vC; float metal = vM.x, shine = vM.y, spec = vM.z, bump = vM.w, emis = vE.x;
+  vec3 nm = normalize(vNm);
+  if (vE.y > 0.5) {
+    vec2 uv = vec2((vP.x - uHead.x) / uHead.z + 0.5, 0.5 - (vP.y - uHead.y) / uHead.w);
+    vec3 tex = texture2D(uTex, clamp(uv, 0.0, 1.0)).rgb;
+    float lum = dot(tex, vec3(0.333));
+    if (lum > 0.975) tex = uHair;
+    float f = smoothstep(0.0, 0.4, nm.z) * step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+    col = mix(uHair, tex, f); shine = 20.0; spec = 0.10; bump = 0.0; metal = 0.0;
+  }
+  vec3 q = vP * 60.0;
+  float fine = vn(q * 2.3) * 0.5 + vn(q * 6.1) * 0.5;
+  if (bump > 0.0) {
+    float e = 0.3;
+    vec3 gr = vec3(vn(q + vec3(e,0,0)) - vn(q - vec3(e,0,0)), vn(q + vec3(0,e,0)) - vn(q - vec3(0,e,0)), vn(q + vec3(0,0,e)) - vn(q - vec3(0,0,e)));
+    vec3 w = vP * 330.0;      // woven fabric
+    vec3 gw = vec3(cos(w.x) * sin(w.y), sin(w.x) * cos(w.y) + cos(w.z) * sin(w.y) * 0.5, sin(w.y) * cos(w.z)) * 0.35;
+    nm = normalize(nm - (gr * 0.7 + gw * 0.35) * bump * 0.5);
+    col *= 0.9 + 0.2 * fine;
+  }
+  vec3 n = viewN(nm); vec3 v = vec3(0.0, 0.0, 1.0);
+  vec3 l1 = normalize(vec3(-0.45, 0.65, 0.7)), l2 = normalize(vec3(0.8, -0.1, 0.45)), l3 = normalize(vec3(0.0, 0.35, -1.0));
+  float d1 = max(dot(n, l1), 0.0), d2 = max(dot(n, l2), 0.0), d3 = max(dot(n, l3), 0.0);
+  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+  vec3 amb = mix(vec3(0.08, 0.08, 0.12), vec3(0.5, 0.58, 0.8), n.y * 0.5 + 0.5);
+  vec3 albedo = col * (1.0 - metal * 0.82);
+  float ao = (0.78 + 0.22 * fine) * (0.82 + 0.18 * smoothstep(-1.0, 0.7, vP.y));
+  vec3 diff = ao * albedo * (amb * 0.5 + vec3(1.0, 0.96, 0.9) * d1 * 1.0 + vec3(0.45, 0.6, 1.0) * d2 * 0.4 + vec3(0.6, 0.75, 1.0) * d3 * 0.5);
+  float s1 = pow(max(dot(n, normalize(l1 + v)), 0.0), shine) * spec * d1;
+  float s2 = pow(max(dot(n, normalize(l2 + v)), 0.0), shine) * spec * d2 * 0.5;
+  vec3 r = reflect(-v, n);
+  vec3 sky = mix(vec3(0.05, 0.06, 0.09), vec3(1.0, 0.98, 0.94), smoothstep(-0.3, 0.8, r.y));
+  sky += vec3(1.0) * smoothstep(0.9, 0.98, sin(r.y * 6.0 + r.x * 2.5)) * 0.22;
+  sky += vec3(0.45, 0.6, 1.0) * smoothstep(0.45, 0.95, r.x) * 0.7 + vec3(1.0, 0.18, 0.25) * smoothstep(-0.45, -0.95, r.x) * 0.6;
+  vec3 refl = sky * mix(vec3(1.0), col, metal) * (0.03 + 0.97 * metal + rim * 0.35 * spec);
+  vec3 o = diff + vec3(1.0) * (s1 + s2) + refl + vec3(0.3, 0.45, 0.8) * rim * 0.16;
+  o += vec3(0.35, 0.75, 1.0) * rim * 0.45 * (0.4 + spec) + col * emis * 1.6 + vec3(1.0, 0.72, 0.28) * edge * 1.6 + vec3(0.5, 0.85, 1.0) * edge * edge * 0.8;
+  o = o / (1.0 + o * 0.14);
+  o = pow(o, vec3(0.95));
+  if (uMir > 0.5) { float a = 0.32 * (1.0 - smoothstep(-1.0, 0.5, vP.y)); gl_FragColor = vec4(o * a, a); } else gl_FragColor = vec4(o, 1.0);
+}`;
+function glInit() {
+  if (!gl) return false;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) { console.error("shader: " + gl.getShaderInfoLog(o)); return null; } return o; };
+  const vs = sh(gl.VERTEX_SHADER, GL_VS), fs = sh(gl.FRAGMENT_SHADER, GL_FS); if (!vs || !fs) { gl = null; return false; }
+  glProg = gl.createProgram(); gl.attachShader(glProg, vs); gl.attachShader(glProg, fs); gl.linkProgram(glProg);
+  if (!gl.getProgramParameter(glProg, gl.LINK_STATUS)) { console.error("link: " + gl.getProgramInfoLog(glProg)); gl = null; return false; }
+  for (const n of ["uV", "uS", "uK", "uLeg", "uEl", "uAlpha", "uInst", "uTex", "uHead", "uHair", "uMir"]) glU[n] = gl.getUniformLocation(glProg, n);
+  glTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, glTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  glBuf = gl.createBuffer(); glIdx = gl.createBuffer(); glIdxType = gl.UNSIGNED_SHORT; return true;
+}
+const GLOK = glInit();
+const mesh = {count: 0, pd: [], n: 0, alpha: 0, instant: false, maxD: 0, ready: 0, face: false, tex: false, legT: 0};
+const sgn = (x, e) => Math.sign(x) * Math.pow(Math.abs(x), e);
+function gRev(profile, segs) {              // surface of revolution around y; profile runs bottom to top as [r, h, hard]
+  const sn = [], rows = [], n = profile.length;
+  for (let k = 0; k < n - 1; k++) { const dr = profile[k + 1][0] - profile[k][0], dh = profile[k + 1][1] - profile[k][1], L = Math.hypot(dr, dh) || 1; sn.push([dh / L, -dr / L]); }
+  const nrm = (a, b) => { const x = a[0] + b[0], y = a[1] + b[1], L = Math.hypot(x, y) || 1; return [x / L, y / L]; };
+  for (let k = 0; k < n; k++) {
+    const p = profile[k];
+    if (k === 0) rows.push([p[0], p[1], ...sn[0]]);
+    else if (k === n - 1) rows.push([p[0], p[1], ...sn[n - 2]]);
+    else if (p[2]) { rows.push([p[0], p[1], ...sn[k - 1]]); rows.push([p[0], p[1], ...sn[k]]); }
+    else rows.push([p[0], p[1], ...nrm(sn[k - 1], sn[k])]);
+  }
+  const V = [], I = [], cols = segs + 1;
+  for (const r of rows) for (let j = 0; j <= segs; j++) { const a = j / segs * TAU, c = Math.cos(a), s = Math.sin(a); V.push(r[0] * c, r[1], r[0] * s, r[2] * c, r[3], r[2] * s); }
+  for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < segs; j++) { const a = i * cols + j, b = a + 1, c = a + cols, d = c + 1; I.push(a, c, b, b, c, d); }
+  return {V, I};
+}
+function gSuper(e1, e2, nu, nv) {
+  const V = [], I = [];
+  for (let i = 0; i <= nu; i++) { const u = -Math.PI / 2 + Math.PI * i / nu, cu = Math.cos(u), su = Math.sin(u);
+    for (let j = 0; j <= nv; j++) { const v = -Math.PI + TAU * j / nv, cv_ = Math.cos(v), sv = Math.sin(v);
+      V.push(sgn(cu, e1) * sgn(cv_, e2), sgn(su, e1), sgn(cu, e1) * sgn(sv, e2), sgn(cu, 2 - e1) * sgn(cv_, 2 - e2), sgn(su, 2 - e1), sgn(cu, 2 - e1) * sgn(sv, 2 - e2)); } }
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = i * (nv + 1) + j, b = a + 1, c = a + nv + 1, d = c + 1; I.push(a, b, c, b, d, c); }
+  return {V, I};
+}
+function gTorus(nu, nv) {
+  const V = [], I = [];
+  for (let i = 0; i <= nu; i++) { const a = TAU * i / nu; for (let j = 0; j <= nv; j++) { const b = TAU * j / nv, cb = Math.cos(b), sb = Math.sin(b);
+    V.push((.38 + .12 * cb) * Math.cos(a), .12 * sb, (.38 + .12 * cb) * Math.sin(a), cb * Math.cos(a), sb, cb * Math.sin(a)); } }
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = i * (nv + 1) + j, b = a + 1, c = a + nv + 1, d = c + 1; I.push(a, c, b, b, c, d); }
+  return {V, I};
+}
+function partGeo(q) {
+  const s = q.size, shape = String(q.shape || "box").toLowerCase(), t = q.taper || 1; let g, sc;
+  if (shape === "sphere") { const pr = []; for (let k = 0; k <= 12; k++) { const f = Math.PI * k / 12; pr.push([.5 * Math.sin(f), -.5 * Math.cos(f)]); } g = gRev(pr, 20); sc = s;
+  } else if (shape === "dome") { const pr = [[0, 0], [1, 0, 1]]; for (let k = 1; k <= 8; k++) { const f = Math.PI / 2 * k / 8; pr.push([Math.cos(f), Math.sin(f)]); } g = gRev(pr, 20); sc = [s[0] / 2, s[1], s[2] / 2];
+  } else if (shape === "cylinder" || shape === "tube") { g = gRev([[0, -.5], [.4, -.5], [.48, -.47], [.5, -.42], [.5 * t, .42], [.48 * t, .47], [.4 * t, .5], [0, .5]], 22); sc = s;
+  } else if (shape === "cone") { g = gRev([[0, -.5], [.5, -.5, 1], [0, .5]], 22); sc = s;
+  } else if (shape === "capsule") {
+    const r = s[0] / 2, L = Math.max(s[1], .01), rt = r * t, cb = Math.min(r, L * .49), ct = Math.min(rt, L * .49), pr = [];
+    for (let k = 0; k <= 6; k++) { const f = Math.PI / 2 * k / 6; pr.push([r * Math.sin(f), -L / 2 + cb - cb * Math.cos(f)]); }
+    for (let k = 0; k <= 6; k++) { const f = Math.PI / 2 * k / 6; pr.push([rt * Math.cos(f), L / 2 - ct + ct * Math.sin(f)]); }
+    g = gRev(pr, 16); sc = [1, 1, s[2] / s[0]];
+  } else if (shape === "torus") { g = gTorus(22, 12); sc = [s[0], s[1] * 2, s[0]];
+  } else { g = gSuper(.22, .22, 12, 18); sc = [s[0] / 2, s[1] / 2, s[2] / 2]; }
+  return {g, sc};
+}
+function matFor(c, name) {          // metal, shine, spec, bump, emissive
+  const n = String(name || "");
+  if (/lens/i.test(n)) return [0, 90, .9, 0, .55];
+  const glow = c[1] > .82 && c[2] > .82;
+  if (glow) return [0, 40, .5, 0, .9];
+  const mx = Math.max(...c), mn = Math.min(...c), sat = mx ? (mx - mn) / mx : 0;
+  if (c[0] > .55 && c[1] > .38 && c[2] < .45 && c[1] < c[0] + .05) return [.92, 70, 1, .05, 0];            // gold
+  if (sat < .18 && mx > .45) return [.85, 80, 1, .12, 0];                                                    // steel
+  if (mx < .2) return [.15, 95, 1, .1, 0];
+  return [.25, 75, 1, .12, 0];                                                                                // fabric
+}
+function suitDelay(p, name) {      // the nano suit spreads outward from the chest, the helmet closes last, spider legs come out at the end
+  const C = [0, .5, .1], d = Math.hypot(p[0] - C[0], p[1] - C[1], p[2] - C[2]);
+  return .3 + d * 1.55 + (p[1] > .72 ? .55 : 0) + (/^leg/.test(name) ? 1 : 0);
+}
+function normQ(raw, opts) {
+  const q = {shape: raw.shape, size: num3(raw.size, [.2, .2, .2]).map(v => Math.max(.01, Math.min(2.4, v))), pos: num3(raw.pos, [0, 0, 0]), rot: num3(raw.rot, [0, 0, 0]),
+    axis: Array.isArray(raw.axis) && raw.axis.length >= 3 ? raw.axis.slice(0, 3).map(Number) : null, taper: +raw.taper || 1, name: String(raw.name || ""), c: hex(raw.color)};
+  if (opts.skin && q.name === "neck") q.c = opts.skin;
+  return q;
+}
+function placed(q, g, sc) {
+  const nv = g.V.length / 6, P = new Float32Array(nv * 3), N = new Float32Array(nv * 3);
+  for (let k = 0; k < nv; k++) {
+    let p = [g.V[k * 6] * sc[0], g.V[k * 6 + 1] * sc[1], g.V[k * 6 + 2] * sc[2]], n = [g.V[k * 6 + 3] / sc[0], g.V[k * 6 + 4] / sc[1], g.V[k * 6 + 5] / sc[2]];
+    const L = Math.hypot(n[0], n[1], n[2]) || 1; n = [n[0] / L, n[1] / L, n[2] / L];
+    if (q.axis) { p = alignAxis(p, q.axis); n = alignAxis(n, q.axis); } else if (q.rot[0] || q.rot[1] || q.rot[2]) { p = rotP(p, q.rot); n = rotP(n, q.rot); }
+    P.set([p[0] + q.pos[0], p[1] + q.pos[1], p[2] + q.pos[2]], k * 3); N.set(n, k * 3);
+  }
+  return {P, N};
+}
+function meshLoad(parts, opts = {}) {          // opts.parts2 = the same parts in a second pose (spider legs out)
+  const VB = [], IB = []; let base = 0; mesh.maxD = 0; mesh.face = !!opts.face;
+  for (let idx = 0; idx < Math.min(parts.length, 400); idx++) {
+    const q = normQ(parts[idx], opts), q2 = opts.parts2 ? normQ(opts.parts2[idx], opts) : q;
+    const {g, sc} = partGeo(q), nv = g.V.length / 6; if (base + nv > 64000) break;
+    const A = placed(q, g, sc), B = q2 === q ? A : (() => { const r2 = partGeo(q2); return r2.g.V.length === g.V.length ? placed(q2, r2.g, r2.sc) : A; })();
+    const m = matFor(q.c, q.name), isFace = opts.face && q.name === "head";
+    const d = suitDelay(q.pos, q.name); mesh.maxD = Math.max(mesh.maxD, d);
+    for (let k = 0; k < nv; k++) VB.push(A.P[k * 3], A.P[k * 3 + 1], A.P[k * 3 + 2], A.N[k * 3], A.N[k * 3 + 1], A.N[k * 3 + 2], q.c[0], q.c[1], q.c[2], m[0], m[1], m[2], m[3], m[4], isFace ? 1 : 0, d,
+      B.P[k * 3], B.P[k * 3 + 1], B.P[k * 3 + 2], B.N[k * 3], B.N[k * 3 + 1], B.N[k * 3 + 2]);
+    for (const i of g.I) IB.push(base + i);
+    base += nv;
+  }
+  mesh.count = IB.length;
+  if (!gl) return;
+  gl.bindBuffer(gl.ARRAY_BUFFER, glBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(VB), gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, glIdx); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(IB), gl.STATIC_DRAW);
+  mesh.tex = false;
+  if (opts.face && opts.faceCanvas) {
+    gl.bindTexture(gl.TEXTURE_2D, glTex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, opts.faceCanvas); mesh.tex = true;
+  }
+}
+function meshClear() { mesh.count = 0; mesh.alpha = 0; }
+function drawMesh(S, cyaw, syaw, cp, sp, el, dt) {
+  const on = GLOK && gl && tab === "suit" && mesh.count > 0;
+  glc.style.display = on ? "block" : "none"; if (!on) return;
+  if (suitOn) mesh.alpha = Math.min(1, mesh.alpha + dt * 3); else { mesh.alpha = Math.max(0, mesh.alpha - dt / 1.1); if (mesh.alpha <= 0) { mesh.count = 0; return; } }
+  mesh.ready = mesh.instant ? 1 : Math.min(1, Math.max(0, (el - mesh.maxD) / 1.1));
+  mesh.legT += ((legsOut ? 1 : 0) - mesh.legT) * Math.min(1, dt * 2.6);
+  gl.viewport(0, 0, glc.width, glc.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+  gl.useProgram(glProg);
+  gl.bindBuffer(gl.ARRAY_BUFFER, glBuf); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, glIdx);
+  const at = (name, size, off) => { const l = gl.getAttribLocation(glProg, name); if (l < 0) return; gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, glStride, off * 4); };
+  at("aP", 3, 0); at("aN", 3, 3); at("aC", 3, 6); at("aM", 4, 9); at("aE", 2, 13); at("aI", 1, 15); at("aQ", 3, 16); at("aQN", 3, 19);
+  gl.uniform4f(glU.uV, cyaw, syaw, cp, sp); gl.uniform4f(glU.uS, S / (W / 2), S / (H / 2), -10 / (H / 2), 0); gl.uniform1f(glU.uK, spread);
+  gl.uniform1f(glU.uLeg, mesh.legT * mesh.legT * (3 - 2 * mesh.legT)); gl.uniform1f(glU.uEl, el); gl.uniform1f(glU.uAlpha, mesh.alpha); gl.uniform1f(glU.uInst, mesh.instant ? 1 : 0);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, glTex); gl.uniform1i(glU.uTex, 0);
+  gl.uniform4f(glU.uHead, 0, .83, .235, .3); gl.uniform3f(glU.uHair, .09, .07, .06);
+  gl.uniform1f(glU.uMir, 1); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.drawElements(gl.TRIANGLES, mesh.count, glIdxType, 0);
+  gl.disable(gl.BLEND); gl.clear(gl.DEPTH_BUFFER_BIT); gl.uniform1f(glU.uMir, 0);
+  gl.drawElements(gl.TRIANGLES, mesh.count, glIdxType, 0);
+}
+
+/* ---------------- app logic ---------------- */
+const H_ = window.VisionHolo || null;
+const say = t => { try { if (H_ && H_.speak) H_.speak(String(t).slice(0, 300)); } catch (e) {} };
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const card = (title, ...lines) => { $("card").innerHTML = (title ? "<h2>" + esc(title) + "</h2>" : "") + lines.filter(Boolean).map(l => l.startsWith("<") ? l : "<p>" + esc(l) + "</p>").join(""); };
+const TABS = [["lab", "LAB"], ["suit", "SUIT"], ["scan", "SCAN"], ["learn", "LEARN"], ["build", "BUILD"]];
+let tab = "", pendingTag = "", scan = null, scanIdx = 0, learnData = null, shape = "sphere", busyTimer = 0;
+$("tabs").innerHTML = TABS.map(t => '<button data-t="' + t[0] + '">' + t[1] + "</button>").join("");
+$("tabs").onclick = e => { const b = e.target.closest("button"); if (b) go(b.dataset.t); };
+const panel = h => { $("panel").innerHTML = h; };
+function showShape(name, opts = {}) {
+  const key = norm(name) || "sphere"; shape = key; suitOn = false; halos = []; if (key === "graphene") pitch = .85;
+  setTargets(SHAPES[key](), {fromSwarm: opts.fromSwarm, delay: () => Math.random() * (opts.fromSwarm ? 1.2 : .5)});
+}
+function go(t, arg) {
+  tab = t; hidden = false; cv.style.opacity = ""; $("cam").style.display = "none"; stopCam(); auto = true;
+  [...$("tabs").children].forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  $("card").innerHTML = ""; spread = 1; zoomT = zoom = t === "suit" ? 1.05 : 1; $("lgb").classList.toggle("hide", t !== "suit"); $("lgb").classList.toggle("on", legsOut);
+  if (t === "lab") {
+    panel('<div class="row" id="shapes">' + Object.keys(SHAPES).map(s => '<button data-s="' + s + '">' + s.toUpperCase() + "</button>").join("") + '</div><div class="hint">Drag to turn · pinch to squeeze or spread · double-tap to scatter · touch to push the swarm</div>');
+    $("shapes").onclick = e => { const b = e.target.closest("button"); if (b) labShape(b.dataset.s); };
+    labShape(arg && norm(arg) || shape, true);
+  } else if (t === "suit") {
+    panel('<div class="row c"><button id="up">SUIT UP</button><button id="down">SUIT DOWN</button><button id="me">MY PHOTO</button><button id="mk2">MASK</button><button id="my">COPY SUIT</button><button id="og">ORIGINAL</button></div><div class="hint">The nano suit flows out of the chest unit · say "suit up" or "legs out"</div>');
+    $("up").onclick = () => suitUp(); $("down").onclick = () => suitDown(); $("me").onclick = () => pickPhoto("me"); $("mk2").onclick = () => mask(!maskOff); $("my").onclick = () => pickPhoto("suit"); $("og").onclick = original;
+    card("NANO SUIT", "Press SUIT UP, or say it.");
+    disperse(); if (arg === "up") setTimeout(suitUp, 600);
+  } else if (t === "scan") {
+    panel('<div class="row c"><button id="cap">CAPTURE</button></div><div class="hint">Point at any object, press CAPTURE, then dive down to its atoms</div>');
+    $("cap").onclick = capture; scan = null; disperse(); startCam();
+    card("NANO SCAN", "Show me an object.");
+  } else if (t === "learn") {
+    panel('<div class="row"><input id="q" placeholder="Ask about nano: graphene, quantum dots..." autocomplete="off"><button id="ask">ASK</button></div><div class="row" id="ex">' + ["graphene", "carbon nanotube", "quantum dots", "nanobots in medicine", "DNA origami", "how big is a nanometer"].map(s => "<button>" + s + "</button>").join("") + "</div>");
+    $("ask").onclick = () => learn($("q").value); $("q").onkeydown = e => { if (e.key === "Enter") learn($("q").value); };
+    $("ex").onclick = e => { const b = e.target.closest("button"); if (b) learn(b.textContent); };
+    card("NANO ENCYCLOPEDIA", "Ask anything about the tiny world.");
+    showShape("sphere", {fromSwarm: true}); learnData = null;
+  } else if (t === "build") {
+    panel('<div class="row"><input id="q" placeholder="Describe a nano device to design..." autocomplete="off"><button id="mk">BUILD</button></div><div class="row" id="ex">' + ["nano robot", "drug delivery capsule", "self-healing coating", "nano sensor", "nano water filter", "nano solar cell"].map(s => "<button>" + s + "</button>").join("") + "</div>");
+    $("mk").onclick = () => build_($("q").value); $("q").onkeydown = e => { if (e.key === "Enter") build_($("q").value); };
+    $("ex").onclick = e => { const b = e.target.closest("button"); if (b) build_(b.textContent); };
+    card("NANO BUILDER", "Describe a device and I will design it from nanoparticles.");
+    disperse();
+  }
+}
+function labShape(s, quiet) {
+  const key = norm(s) || "sphere"; [...document.querySelectorAll("#shapes button")].forEach(b => b.classList.toggle("on", b.dataset.s === key));
+  showShape(key, {fromSwarm: !!quiet}); const i = INFO[key]; card(i[0], i[1]); if (!quiet) say(i[1]);
+}
+let portrait = null, maskOff = false, pickMode = "me", suitToken = 0;
+const HEADRE = /head|helmet|mask|face|hood|lens|eye|skull/i;
+function loadPortrait(dataUrl, cb) {
+  const im = new Image();
+  im.onload = () => {
+    const w = 200, h = Math.max(20, Math.round(200 * im.height / im.width)), c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d"); g.drawImage(im, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data, pts = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const k = (y * w + x) * 4; if (d[k + 3] < 40 || (d[k] > 252 && d[k + 1] > 252 && d[k + 2] > 252)) continue;
+      pts.push([x / w, y / h, d[k] / 255, d[k + 1] / 255, d[k + 2] / 255]);
+    }
+    portrait = pts.length > 500 ? {aspect: im.width / im.height, pts, im} : null;
+    if (portrait) {
+      const hp = pts.filter(p => p[1] < .45).sort((a, b) => a[0] - b[0]), u0 = hp[Math.floor(hp.length * .02)][0], u1 = hp[Math.floor(hp.length * .98)][0], v0 = Math.min(...hp.map(p => p[1]));
+      const wpx = (u1 - u0) * im.width, v1 = v0 + wpx * 1.45 / im.height; portrait.head = {u0, u1, v0, v1};
+      let r = 0, g2 = 0, b2 = 0, n = 0; for (const p of pts) if (p[0] > u0 + (u1 - u0) * .35 && p[0] < u1 - (u1 - u0) * .35 && p[1] > v0 + (v1 - v0) * .45 && p[1] < v0 + (v1 - v0) * .75) { r += p[2]; g2 += p[3]; b2 += p[4]; n++; }
+      portrait.skin = n ? [r / n, g2 / n, b2 / n] : [.7, .5, .4];
+    }
+    cb && cb(!!portrait);
+  };
+  im.onerror = () => cb && cb(false); im.src = dataUrl;
+}
+try { const s = localStorage.getItem("nano_me"); if (s) loadPortrait(s); } catch (e) {}
+function portraitCloud() {
+  const S1 = 1.5;
+  return build(() => {
+    const p = portrait.pts[(rnd() * portrait.pts.length) | 0], x = (p[0] - .5) * portrait.aspect * S1, y = (.5 - p[1]) * S1 + .12, rr = Math.min(1, Math.hypot(x, y / 1.1));
+    return [x, y, (rnd() - .5) * .03 + .18 * (1 - rr * rr), p[2] * .92, p[3] * .92, p[4] * .92];
+  });
+}
+function faceCloud(n) {            // the wearer's face, mapped onto the front of the helmet
+  const head = portrait.pts.filter(p => p[1] < .5); if (head.length < 100) return null;
+  let a = 1, b = 0, c = 1, d = 0; for (const p of head) { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); d = Math.max(d, p[1]); }
+  const out = new Float32Array(n * 6);
+  for (let k = 0; k < n; k++) {
+    const p = head[(rnd() * head.length) | 0], x = ((p[0] - a) / (b - a) - .5) * .2, y = .83 + (.5 - (p[1] - c) / (d - c)) * .27, z = .11 * Math.sqrt(Math.max(0, 1 - (x / .115) ** 2)) + .01;
+    out.set([x, y, z, Math.min(1, p[2] * 1.05), Math.min(1, p[3] * 1.05), Math.min(1, p[4] * 1.05)], k * 6);
+  }
+  return out;
+}
+function buildSuit(morph, fromSwarm, particlesOnly) {
+  auto = true;
+  let pair = null, parts;
+  if (customSuit) parts = customSuit.parts; else { pair = suitPair(); parts = legsOut ? pair.b : pair.a; }
+  const faceOn = maskOff && portrait && portrait.head;
+  if (!particlesOnly) {
+    const mp1 = pair ? pair.a : parts, mp2 = pair ? pair.b : null, hideRe = /mask|lens|hood|eye/i;
+    const sel = mp1.map((x, i) => i).filter(i => !(faceOn && hideRe.test(String(mp1[i].name || ""))));
+    const o = {parts2: mp2 ? sel.map(i => mp2[i]) : null};
+    if (faceOn) {
+      const h = portrait.head, c = document.createElement("canvas"); c.width = c.height = 256;
+      const g = c.getContext("2d"), im = portrait.im; g.fillStyle = "#fff"; g.fillRect(0, 0, 256, 256);
+      g.drawImage(im, h.u0 * im.width, h.v0 * im.height, (h.u1 - h.u0) * im.width, (h.v1 - h.v0) * im.height, 0, 0, 256, 256);
+      o.face = true; o.faceCanvas = c; o.skin = portrait.skin;
+    }
+    meshLoad(sel.map(i => mp1[i]), o);
+    zoomT = legsOut ? .95 : 1.1; mesh.legT = legsOut ? 1 : 0; mesh.instant = morph === true; mesh.alpha = mesh.instant ? 1 : mesh.alpha;
+  } else { zoomT = legsOut ? .92 : 1.08; mesh.instant = true; streamUntil = performance.now() / 1000 + 1.8; }
+  const p = partsCloud(parts.filter(x => !(faceOn && /mask|lens|hood|eye|head/i.test(String(x.name || "")))));
+  const isLeg = i => { const o = p.list[p.owner[i]]; return !!o && /^leg/.test(o.name); };
+  setTargets(p.cloud, {fromPoint: fromSwarm ? [0, .5, .12] : null, delay: morph === true ? () => Math.random() * .4 : (i, x, y, z) => suitDelay([x, y, z], isLeg(i) ? "leg" : "") + Math.random() * .2});
+  const reactor = fromSwarm && morph !== true ? [{p: [0, .5, .12], r: .17, c: "#bff6ff", always: true}] : [];
+  halos = reactor.concat(p.list.filter(x => x.glow && !/nanoLine/.test(x.name)).slice(0, 16).map(x => ({p: x.pos, r: Math.max(.015, Math.min(.03, Math.max(...x.size) * .4)), c: "#ffffff"})));
+  const nm = customSuit ? customSuit.name : "IRON SPIDER";
+  card(nm.toUpperCase(), customSuit ? customSuit.info : "Nanoparticles flow out of the chest unit and lock into armour. Tap LEGS, or say \"compact\", to send the spider legs out of your back.", '<p class="sz">' + p.list.length + " NANO PARTS" + (faceOn ? " · MASK OFF" : "") + "</p>");
+}
+function suitUp(morph) {
+  if (tab !== "suit") { go("suit", "up"); return; }
+  suitOn = true; const my = ++suitToken;
+  if (morph !== true && portrait) {
+    setTargets(portraitCloud(), {fromSwarm: true, delay: () => Math.random() * .9}); halos = []; yaw = 0; pitch = .05; auto = false;
+    card("SCANNING YOU", "Nanoparticles are mapping you...");
+    say("Scanning. Suit up.");
+    meshClear(); setTimeout(() => { if (my === suitToken && tab === "suit" && suitOn) buildSuit(false, false); }, 2600);
+    return;
+  }
+  if (morph !== true) meshClear();
+  buildSuit(morph, morph !== true);
+  if (morph !== true) say(customSuit ? "Suit up. Building your suit." : "Suit up. Nanoparticles deploying from the chest.");
+}
+function mask(off) {
+  if (!portrait) { say("Add your photo first. Press my photo."); pickPhoto("me"); return; }
+  maskOff = off; if (tab !== "suit") { go("suit"); return; }
+  if (suitOn) { buildSuit(true, false); say(off ? "Mask retracting." : "Mask on."); } else suitUp();
+}
+function suitDown() { if (tab !== "suit") { go("suit"); return; } suitOn = false; suitToken++; halos = []; disperse(); card("SUIT OFF", "The suit is back to a nano swarm."); say("Suit down."); }
+function legs(out) {
+  if (customSuit) { say("Your own suit has a fixed shape. Say original suit to bring the Iron Spider back."); return; }
+  legsOut = out; $("lgb").classList.toggle("on", out); if (tab !== "suit") { go("suit", "up"); return; }
+  if (!suitOn || !mesh.count) { suitUp(); return; }
+  buildSuit(true, false, true); say(out ? "Spider legs deployed." : "Spider legs folded.");
+}
+function original() { customSuit = null; maskOff = false; try { localStorage.removeItem("nano_suit"); } catch (e) {} if (tab !== "suit") go("suit", "up"); else suitUp(); }
+function pickPhoto(mode) {
+  if (tab !== "suit") go("suit");
+  if (!H_ || !H_.pickImage) { card("MY PHOTO", "This needs the Vision app."); return; }
+  pickMode = mode; card(mode === "me" ? "MY PHOTO" : "COPY A SUIT", mode === "me" ? "Choose a photo of yourself, with a plain background if you can." : "Choose a picture of the suit to copy."); H_.pickImage();
+}
+window.onPicked = b64 => {
+  if (!b64) { card("NANO SUIT", "No photo chosen."); return; }
+  if (pickMode === "me") {
+    const url = "data:image/jpeg;base64," + b64;
+    loadPortrait(url, ok => {
+      if (!ok) { card("MY PHOTO", "I could not use that photo. Try one with a plain white background."); return; }
+      try { const im = new Image(); im.onload = () => { const c = document.createElement("canvas"), k = Math.min(1, 420 / Math.max(im.width, im.height)); c.width = im.width * k; c.height = im.height * k; c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); try { localStorage.setItem("nano_me", c.toDataURL("image/jpeg", .8)); } catch (e) {} }; im.src = url; } catch (e) {}
+      say("Got you. Suit up when you are ready."); suitUp();
+    });
+    return;
+  }
+  disperse(); busy("READING YOUR SUIT", "Working");
+  ask('Look closely at this picture of a suit, armour, costume or character. Build a realistic, detailed 3D model of exactly that suit worn by a standing person, as parts, and copy it faithfully: the exact colours as hex codes, panels, seams, stripes, emblems, lights, glowing parts, plates, extra arms or legs, gloves, boots, helmet or mask and eye lenses. Reply with JSON only: {"name":"suit name","info":"one short sentence about the suit","parts":[{"name":"part","shape":"box|cylinder|sphere|cone|torus|dome","pos":[x,y,z],"size":[width,height,depth],"rot":[x,y,z],"color":"#rrggbb"}]}. Use 80 to 120 parts. The person stands facing z, y is up and the figure is 2 tall from the feet at y=-1 to the top of the head at y=1, arms down at the sides, centred at x=0. Make small details their own thin parts. Glowing parts (lights, eyes, reactor, energy lines) use a cyan or white colour. pos is the centre, size is the full size, rot is in degrees. Cylinders and cones point along y. Parts must touch each other. If the picture shows no suit, build a sleek nanotech suit. Reply in English.', b64, "suitimg");
+};
+
+/* camera for scan */
+let stream = null;
+async function startCam() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: "environment"}}, audio: false});
+    if (tab !== "scan") { stopCam(); return; }
+    const v = $("cam"); v.srcObject = stream; v.style.display = "block"; cv.style.opacity = "0"; hidden = true;
+  } catch (e) { card("NANO SCAN", "The camera is not available. Allow the camera and open Scan again."); }
+}
+function stopCam() { try { if (stream) stream.getTracks().forEach(t => t.stop()); } catch (e) {} stream = null; }
+function ask(prompt, image, tag) {
+  pendingTag = tag;
+  if (!H_ || !H_.nanoAsk) { onNano(tag, false, "This needs the Vision app."); return; }
+  H_.nanoAsk(prompt, image || "", tag);
+  let n = 0; clearInterval(busyTimer); busyTimer = setInterval(() => { n++; if (pendingTag !== tag) { clearInterval(busyTimer); return; } const l = $("card").querySelector("p"); if (l && l.dataset.busy) l.textContent = "Working" + ".".repeat(n % 4); }, 400);
+}
+const busy = (title, text) => { card(title, '<p data-busy="1">' + esc(text) + "</p>"); };
+function capture() {
+  const v = $("cam");
+  if (!stream || !v.videoWidth) { card("NANO SCAN", "Wait for the camera, then press CAPTURE."); return; }
+  const c = document.createElement("canvas"), k = Math.min(1, 900 / Math.max(v.videoWidth, v.videoHeight));
+  c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k); c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  const data = c.toDataURL("image/jpeg", .8).split(",")[1];
+  v.style.display = "none"; stopCam(); hidden = false; cv.style.opacity = ""; showShape("sphere", {fromSwarm: true}); busy("SCANNING", "Working");
+  ask('Look at this photo and identify the main object in the centre. Imagine zooming into it down to its atoms. Reply with JSON only: {"name":"object name","levels":[{"label":"short level name","size":"typical size like 10 cm or 50 nm","info":"one short sentence of real science about what you would see at that scale for this exact object","shape":"sphere|dna|cube|torus|atom|tube|graphene|lattice|virus|cell"}]}. Give 5 or 6 levels from the whole object to the atoms, each smaller than the one before and based on what this object is really made of. shape is the one of those ten that looks most like the structure at that level. Reply in English.', data, "scan");
+}
+function showLevel(i, speak) {
+  if (!scan) return; scanIdx = Math.max(0, Math.min(scan.levels.length - 1, i)); const l = scan.levels[scanIdx];
+  showShape(l.shape || "sphere");
+  card(scan.name.toUpperCase() + " · LEVEL " + (scanIdx + 1) + "/" + scan.levels.length, "<h2 style='font-size:15px;color:#fff'>" + esc(l.label) + "</h2>", '<p class="sz">' + esc(l.size) + "</p>", l.info);
+  const d = document.getElementById("dots"); if (d) d.innerHTML = scan.levels.map((_, k) => "<i" + (k === scanIdx ? ' class="on"' : "") + "></i>").join("");
+  if (speak) say(l.label + ". " + l.size + ". " + l.info);
+}
+let diveTimer = 0;
+function dive() {
+  clearInterval(diveTimer); if (!scan) return; let i = 0; showLevel(0, true);
+  diveTimer = setInterval(() => { i++; if (!scan || tab !== "scan" || i >= scan.levels.length) { clearInterval(diveTimer); return; } showLevel(i, true); }, 7500);
+}
+function learn(topic) {
+  topic = String(topic || "").trim(); if (!topic) return; if (tab !== "learn") go("learn");
+  const q = $("q"); if (q) q.value = topic; showShape("sphere", {fromSwarm: true}); busy("SEARCHING", "Working"); learnData = null;
+  ask('Explain "' + topic.slice(0, 200) + '" to a curious student, as it relates to nanotechnology or the very small world. Reply with JSON only: {"title":"short title","summary":"two short sentences","facts":["short fact","short fact","short fact"],"size":"typical size like 1 nm","shape":"sphere|dna|cube|torus|atom|tube|graphene|lattice|virus|cell","quiz":{"q":"one question about it","options":["a","b","c","d"],"answer":0}}. shape is the one of those ten that looks most like it. answer is the index 0 to 3 of the right option. Reply in the language of the topic: Malayalam script if it is Malayalam, otherwise English.', "", "learn");
+}
+function showLearn() {
+  const d = learnData; if (!d) return; showShape(d.shape);
+  card(d.title, '<p class="sz">' + esc(d.size || "") + "</p>", d.summary, ...(d.facts || []).slice(0, 3).map(f => "• " + f), '<div id="opts"><button id="quizBtn">TAKE THE QUIZ</button></div>');
+  $("quizBtn").onclick = quiz; say(d.summary);
+}
+function quiz() {
+  const qz = learnData && learnData.quiz; if (!qz) return;
+  $("opts").innerHTML = '<p style="color:#fff">' + esc(qz.q) + "</p>" + qz.options.slice(0, 4).map((o, i) => '<button data-i="' + i + '">' + "ABCD"[i] + ". " + esc(o) + "</button>").join("");
+  $("opts").onclick = e => {
+    const b = e.target.closest("button[data-i]"); if (!b) return; const ok = +b.dataset.i === qz.answer;
+    [...$("opts").querySelectorAll("button")].forEach(x => { x.disabled = true; if (+x.dataset.i === qz.answer) x.classList.add("on"); });
+    if (ok) { burst(.16); say("Correct! Well done."); setTimeout(() => showShape(learnData.shape), 100); } else { say("Not quite. The answer is " + qz.options[qz.answer]); }
+  };
+}
+function build_(text) {
+  text = String(text || "").trim(); if (!text) return; if (tab !== "build") go("build");
+  const q = $("q"); if (q) q.value = text; disperse(); busy("DESIGNING", "Working");
+  ask('Design an imaginary or real nano-scale device: "' + text.slice(0, 200) + '". Show it enlarged as a 3D model made of simple parts. Reply with JSON only: {"name":"device name","info":"what it does and how, in two short sentences","parts":[{"name":"part","shape":"box|cylinder|sphere|cone|torus|dome","pos":[x,y,z],"size":[width,height,depth],"rot":[x,y,z],"color":"#rrggbb"}]}. Use 25 to 45 parts with clear different colours for the different functions (metal grey, glowing cyan or green for power or sensors, red or orange for warning or drug parts). The whole device fits in -1 to 1 on every axis and uses most of the range. y is up and the front faces z. pos is the centre of the part, size is its full size, rot is in degrees. Cylinders and cones point along y. Parts must touch each other, with no floating pieces. Reply in English.', "", "build");
+}
+function parseJson(text) {
+  let s = String(text || "").replace(/```json|```/g, ""); const a = s.indexOf("{"), b = s.lastIndexOf("}");
+  if (a < 0 || b <= a) throw new Error("no json"); return JSON.parse(s.slice(a, b + 1));
+}
+window.onNano = (tag, ok, text) => {
+  if (tag !== pendingTag) return; pendingTag = ""; clearInterval(busyTimer);
+  if (!ok) { card("NANO", text || "Something went wrong. Try again."); return; }
+  try {
+    const d = parseJson(text);
+    if (tag === "scan") {
+      const lv = (Array.isArray(d.levels) ? d.levels : []).slice(0, 8).map(l => ({label: String(l.label || "Level").slice(0, 40), size: String(l.size || "").slice(0, 30), info: String(l.info || "").slice(0, 220), shape: norm(l.shape) || "sphere"}));
+      if (lv.length < 2) throw new Error("few");
+      scan = {name: String(d.name || "Object").slice(0, 40), levels: lv}; scanIdx = 0;
+      panel('<div class="dots" id="dots"></div><div class="row c"><button id="in">&#9664; OUT</button><button id="dv">DIVE</button><button id="ot">IN &#9654;</button><button id="again">NEW SCAN</button></div>');
+      $("in").onclick = () => showLevel(scanIdx - 1, true); $("ot").onclick = () => showLevel(scanIdx + 1, true); $("dv").onclick = dive; $("again").onclick = () => go("scan");
+      dive();
+    } else if (tag === "suitimg") {
+      if (!Array.isArray(d.parts) || d.parts.length < 10) throw new Error("few");
+      customSuit = {name: String(d.name || "Your suit").slice(0, 40), info: String(d.info || "Built from your photo.").slice(0, 200), parts: d.parts.slice(0, 130)};
+      try { localStorage.setItem("nano_suit", JSON.stringify(customSuit)); } catch (e) {}
+      if (tab === "suit") suitUp();
+    } else if (tag === "learn") {
+      const qz = d.quiz && Array.isArray(d.quiz.options) && d.quiz.options.length >= 2 ? {q: String(d.quiz.q || ""), options: d.quiz.options.slice(0, 4).map(String), answer: Math.max(0, Math.min(3, parseInt(d.quiz.answer) || 0))} : null;
+      learnData = {title: String(d.title || "Nano").slice(0, 60), summary: String(d.summary || "").slice(0, 300), facts: (Array.isArray(d.facts) ? d.facts : []).map(x => String(x).slice(0, 140)), size: String(d.size || "").slice(0, 40), shape: norm(d.shape) || "sphere", quiz: qz};
+      if (qz && qz.answer >= qz.options.length) qz.answer = 0;
+      showLearn();
+    } else if (tag === "build") {
+      if (!Array.isArray(d.parts) || d.parts.length < 3) throw new Error("few");
+      const p = partsCloud(d.parts), n = p.list.length, rank = p.list.map((x, i) => [Math.hypot(...x.pos), i]).sort((a, b) => a[0] - b[0]), pd = new Float32Array(n);
+      rank.forEach((r, k) => { pd[r[1]] = k / n * 2.2; });
+      suitOn = false; halos = [];
+      setTargets(p.cloud, {fromSwarm: true, delay: i => pd[p.owner[i]] + Math.random() * .4});
+      card(String(d.name || "Nano device").slice(0, 60), String(d.info || "").slice(0, 300), '<p class="sz">' + n + " NANO PARTS · " + p.list.filter(x => x.glow).length + " POWERED</p>");
+      say(String(d.name || "") + ". " + String(d.info || ""));
+    }
+  } catch (e) { card("NANO", "I could not read the answer. Try again with other words."); }
+};
+window.onScanError = m => { pendingTag = ""; clearInterval(busyTimer); card("NANO", m || "Something went wrong."); };
+window.onSpeaking = b => { energy = b ? 1 : 0; };
+let micLive = false;
+window.onVoiceState = b => { micLive = !!b; $("mic").classList.toggle("live", !!b); $("mic").textContent = b ? "LISTENING" : "MIC"; };
+const autoMic = d => setTimeout(() => { try { if (!micLive && H_ && H_.voice) H_.voice(); } catch (e) {} }, d);
+window.onResumed = () => autoMic(700);
+$("lgb").onclick = () => legs(!legsOut);
+$("mic").onclick = () => { try { if (H_ && H_.voice) H_.voice(); } catch (e) {} };
+window.onAnswer = txt => { card("VISION", String(txt || "").replace(/\*/g, "").slice(0, 400)); };
+function converse(t) {
+  if (!H_ || !H_.ask) { card("VISION", "This needs the Vision app."); return; }
+  card("VISION", "Thinking..."); H_.ask(t, tab === "suit" ? "an Iron Spider nanotechnology suit built from nanoparticles" : "a swarm of nanoparticles shaped like " + shape);
+}
+window.onVoice = text => {
+  const t = String(text || "").toLowerCase().trim(); if (!t) return;
+  if (/compact|spider legs$|toggle legs/.test(t)) return legs(!legsOut);
+  if (/(legs out|extend (the )?legs|deploy (the )?legs|spider legs out|open (the )?legs)/.test(t)) return legs(true);
+  if (/(legs in|fold (the )?legs|retract (the )?legs|legs away)/.test(t)) return legs(false);
+  if (/(original suit|default suit|iron spider suit)/.test(t)) return original();
+  if (/(mask off|take off (the |my )?mask|show my face|helmet off|unmask)/.test(t)) return mask(true);
+  if (/(mask on|put on (the |my )?mask|helmet on|hide my face)/.test(t)) return mask(false);
+  if (/(copy (the |this |my )?suit|my suit|suit from)/.test(t)) return pickPhoto("suit");
+  if (/(my photo|my image|my picture|scan me|use my|upload)/.test(t)) return pickPhoto("me");
+  if (/(suit up|armou?r up|iron man suit|wear the suit)/.test(t)) return suitUp();
+  if (/(suit down|take off the suit|remove the suit|disperse|dissolve)/.test(t)) return suitDown();
+  if (/\b(scatter|explode|burst)\b/.test(t)) { burst(.14); return; }
+  if (/^(open |go to |show )?(the )?(nano )?(lab)$/.test(t)) return go("lab");
+  if (/^(open |go to )?(nano )?(scan|scanner)$/.test(t)) return go("scan");
+  if (/^(open |go to )?(nano )?(learn|encyclopedia|encyclopaedia)$/.test(t)) return go("learn");
+  if (/^(open |go to )?(nano )?(build|builder)$/.test(t)) return go("build");
+  if (tab === "scan") {
+    if (/(capture|take|scan|click|photo)/.test(t)) return capture();
+    if (/(dive|zoom|start)/.test(t)) return dive();
+    if (/(next|deeper|in\b)/.test(t)) return showLevel(scanIdx + 1, true);
+    if (/(back|out|previous)/.test(t)) return showLevel(scanIdx - 1, true);
+  }
+  if (tab === "learn") return learn(t);
+  if (tab === "build") return build_(t.replace(/^(make|build|design|create) (me )?(a |an )?/, ""));
+  const m = Object.keys(SHAPES).concat(Object.keys(ALIAS)).find(s => new RegExp("\\b" + s + "\\b").test(t));
+  if (m) { if (tab !== "lab") go("lab", m); else labShape(m); return; }
+  const mk = /(?:make|build|design|create) (?:me )?(?:a |an )?(.+)/.exec(t); if (mk) return build_(mk[1]);
+  if (/^(what|how|why|explain|tell me|define)\b/.test(t) && /nano|atom|molecule|particle|graphene|dna|cell|quantum|carbon|virus/.test(t)) return learn(t);
+  converse(t);
+};
+
+/* start */
+const qs = new URLSearchParams(location.search), first = qs.get("go") || "lab", gq = qs.get("q") || "";
+requestAnimationFrame(frame); autoMic(1600);
+if (first === "suit") go("suit", "up"); else if (first === "scan") go("scan"); else if (first === "learn") { go("learn"); if (gq) learn(gq); }
+else if (first === "build") { go("build"); if (gq) build_(gq); } else go("lab");
+window.__nano = {spiderBody: () => spiderBody(), matFor: (a,b) => matFor(a,b), setView: (a, b) => { yaw = a; pitch = b; auto = false; }, go, suitUp, suitDown, legs, labShape, showLevel, partsCloud, SHAPES, onNano: (...a) => window.onNano(...a), get tab() { return tab; }};
+</script></body></html>
