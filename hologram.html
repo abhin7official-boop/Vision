@@ -846,11 +846,18 @@ window.onScanResult = text => {
     // laptops get the detailed built-in model instead of the rough estimate
     if (/laptop|macbook|chromebook|notebook computer/i.test(name) && !/bag|charger|stand|sleeve|cooler|adapter/i.test(name)) {
       build(LESSONS.Laptop); say("Laptop found: showing a typical laptop. Press APART", 7000);
-    } else build(fitScan(data));
+    } else { build(fitScan(data)); if (name) say("This is: " + name + ". Tap a part to learn about it", 9000); }
   }
   catch (e) { endForm(); say("Could not build a model. Try again with the object filling the view."); }
 };
-window.onScanError = text => { compThink = false; busy = false; $("sweep").style.display = "none"; endForm(); say(String(text), 7000); };
+window.onScanError = text => {
+  compThink = false; busy = false; $("sweep").style.display = "none"; endForm(); say(String(text), 7000);
+  if (MODE3D && lastShot) {                     // Gemini failed: show the photo as a depth relief instead
+    const c = lastShot; busy = true; $("sweep").style.display = "block"; clearRelief();
+    getDepth(c).catch(() => pseudoDepth(c)).then(dep => { buildRelief(c, dep); form = null; busy = false; $("sweep").style.display = "none"; $("back").style.display = "block"; document.body.classList.add("hasmodel");
+      say("Could not identify it, showing a depth view instead", 6000); });
+  }
+};
 let aiming = false;
 function showAim(on) {
   aiming = on;
@@ -914,6 +921,7 @@ function updateRelief(now, unit) {
   relief.scale.set(S, S, S); relief.position.set(model.pos.x, model.pos.y + unit * .1, 0);
   relief.rotation.set(-.08, Math.max(-.85, Math.min(.85, model.yaw - .5)) + sw, 0);
 }
+let lastShot = null;
 async function scan() {
   if (busy) return;
   if (!app()) { say("Scanning works only inside the Vision app"); return; }
@@ -927,13 +935,11 @@ async function scan() {
   const k = Math.min(1, 1024 / Math.max(video.videoWidth, video.videoHeight)), c = document.createElement("canvas");
   c.width = video.videoWidth * k; c.height = video.videoHeight * k;
   c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
-  if (MODE3D) {
-    busy = true; say("Building your 3D scan. Please wait", 60000); $("sweep").style.display = "block"; beep(200, 1200, .8); startSwirl(); endAim(); clearRelief();
-    getDepth(c).catch(() => pseudoDepth(c)).then(dep => { buildRelief(c, dep); form = null; busy = false; $("sweep").style.display = "none"; $("back").style.display = "block"; document.body.classList.add("hasmodel");
-      say(dep.real ? "3D scan ready. Drag to turn it" : "Depth model could not load, showing approximate depth", 5000); beep(300, 1800, .6); });
-    return;
+  if (MODE3D && !(app() && app().analyze)) {
+    say("Update the Vision app to build 3D models", 6000); return;
   }
-  busy = true; say("Scanning. Please wait", 60000); $("sweep").style.display = "block"; beep(200, 1200, .8); startSwirl();
+  lastShot = c;
+  busy = true; say(MODE3D ? "Identifying the object and building its 3D model..." : "Scanning. Please wait", 60000); $("sweep").style.display = "block"; beep(200, 1200, .8); startSwirl();
   app().analyze(c.toDataURL("image/jpeg", .85).split(",")[1]);
   endAim();
 }
