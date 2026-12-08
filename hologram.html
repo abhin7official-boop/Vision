@@ -93,7 +93,7 @@ document.body.insertBefore(renderer.domElement, $("fx"));
 const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -4000, 4000);
 const fx = $("fx").getContext("2d");
 function resize() {
-  renderer.setPixelRatio(IS3D ? Math.min(window.devicePixelRatio || 1, 2) : 1);
+  renderer.setPixelRatio(IS3D ? Math.min(window.devicePixelRatio || 1, 2.5) : 1);
   renderer.setSize(innerWidth, innerHeight);
   camera.left = -innerWidth / 2; camera.right = innerWidth / 2; camera.top = innerHeight / 2; camera.bottom = -innerHeight / 2;
   camera.updateProjectionMatrix();
@@ -136,28 +136,41 @@ function holo(opacity = 1) {
   tinted.add(m); return m;
 }
 function tint(material) { tinted.add(material); return material; }
-const MESH_VERT = `varying vec3 vN;
+const MESH_VERT = `varying vec3 vN; varying vec3 vP;
 #include <clipping_planes_pars_vertex>
 void main(){
-  vN = normalize(normalMatrix * normal);
+  vN = normalize(normalMatrix * normal); vP = position;
   vec4 mvPosition = viewMatrix * modelMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   #include <clipping_planes_vertex>
 }`;
 // soft key, fill and back lights, sky and ground ambient, highlights and a reflection of a studio sky for shiny parts
-const MESH_FRAG = `uniform vec3 color; uniform float opacity; uniform float shine; uniform float spec; uniform float metal; uniform float alphaK;
-varying vec3 vN;
+const MESH_FRAG = `uniform vec3 color; uniform float opacity; uniform float shine; uniform float spec; uniform float metal; uniform float alphaK; uniform float bump; uniform float grain;
+varying vec3 vN; varying vec3 vP;
 #include <clipping_planes_pars_fragment>
+float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vn(vec3 x){
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
 void main(){
   #include <clipping_planes_fragment>
   vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
+  vec3 q = vP * grain;
+  float e = 0.25;
+  float fine = vn(q * 3.1) * 0.5 + vn(q * 7.3) * 0.5;
+  vec3 gr = vec3(vn(q + vec3(e,0,0)) - vn(q - vec3(e,0,0)), vn(q + vec3(0,e,0)) - vn(q - vec3(0,e,0)), vn(q + vec3(0,0,e)) - vn(q - vec3(0,0,e)));
+  gr += 0.6 * vec3(vn(q * 3.0 + vec3(e,0,0)) - vn(q * 3.0 - vec3(e,0,0)), vn(q * 3.0 + vec3(0,e,0)) - vn(q * 3.0 - vec3(0,e,0)), vn(q * 3.0 + vec3(0,0,e)) - vn(q * 3.0 - vec3(0,0,e)));
+  n = normalize(n - gr * bump);
+  float ao = 0.88 + 0.12 * fine;
   vec3 v = vec3(0.0, 0.0, 1.0);
   vec3 l1 = normalize(vec3(-0.5, 0.6, 0.65)), l2 = normalize(vec3(0.7, -0.2, 0.4)), l3 = normalize(vec3(0.0, 0.3, -1.0));
   float d1 = max(dot(n, l1), 0.0), d2 = max(dot(n, l2), 0.0), d3 = max(dot(n, l3), 0.0);
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
   vec3 amb = mix(vec3(0.11, 0.11, 0.15), vec3(0.58, 0.64, 0.82), n.y * 0.5 + 0.5);
   vec3 albedo = color * (1.0 - metal * 0.78);
-  vec3 diff = albedo * (amb * 0.46 + vec3(1.0, 0.96, 0.9) * d1 * 0.92 + vec3(0.5, 0.6, 0.9) * d2 * 0.3 + vec3(0.6, 0.7, 1.0) * d3 * 0.22);
+  vec3 diff = ao * albedo * (amb * 0.46 + vec3(1.0, 0.96, 0.9) * d1 * 0.92 + vec3(0.5, 0.6, 0.9) * d2 * 0.3 + vec3(0.6, 0.7, 1.0) * d3 * 0.22);
   float s1 = pow(max(dot(n, normalize(l1 + v)), 0.0), shine) * spec * d1;
   float s2 = pow(max(dot(n, normalize(l2 + v)), 0.0), shine) * spec * d2 * 0.4;
   vec3 r = reflect(-v, n);
@@ -167,12 +180,12 @@ void main(){
   col = col / (1.0 + col * 0.12);
   gl_FragColor = vec4(col, opacity * alphaK);
 }`;
-const FINISH = {matte: [10, .06, 0, 1], fabric: [6, .03, 0, 1], rubber: [14, .1, 0, 1], plastic: [34, .35, 0, 1], glossy: [70, .7, 0, 1],
-  metal: [90, 1, 1, 1], glass: [140, 1, 0, .38]};
+const FINISH = {matte: [10, .06, 0, 1, .55], fabric: [6, .03, 0, 1, 1.1], rubber: [14, .1, 0, 1, .8], plastic: [34, .35, 0, 1, .3], glossy: [70, .7, 0, 1, .12],
+  metal: [90, 1, 1, 1, .35], glass: [140, 1, 0, .38, 0]};
 function meshMat(opacity = 1, hex = null, finish = "plastic") {
   const f = FINISH[String(finish || "plastic").toLowerCase()] || FINISH.plastic;
   return new THREE.ShaderMaterial({uniforms: {color: {value: new THREE.Color(hex === null ? 0x8b90aa : hex)}, opacity: {value: opacity},
-    shine: {value: f[0]}, spec: {value: f[1]}, metal: {value: f[2]}, alphaK: {value: f[3]}},
+    shine: {value: f[0]}, spec: {value: f[1]}, metal: {value: f[2]}, alphaK: {value: f[3]}, bump: {value: f[4]}, grain: {value: 26}},
     vertexShader: MESH_VERT, fragmentShader: MESH_FRAG, clipping: true, transparent: true, side: THREE.DoubleSide, depthWrite: true});
 }
 const line = o => tint(new THREE.LineBasicMaterial({color: THEMES[theme][1], transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false}));
@@ -269,8 +282,8 @@ function geometry(shape, s) {                    // fits inside a box of size s
   let g;
   let k = i => Math.min(6, Math.max(1, Math.round(s[i] * 5)));   // more mesh lines on bigger pieces
   if (MODE3D) {
-    const kk = i => Math.min(36, Math.max(4, Math.round(s[i] * 40)));
-    const around = Math.min(56, Math.max(20, Math.round(Math.max(s[0], s[2]) * 90)));
+    const kk = i => Math.min(48, Math.max(4, Math.round(s[i] * 52)));
+    const around = Math.min(72, Math.max(24, Math.round(Math.max(s[0], s[2]) * 120)));
     k = kk;
     if (shape === "sphere") g = new THREE.SphereGeometry(.5, around, Math.round(around * .7));
     else if (shape === "dome") g = new THREE.SphereGeometry(.5, around, Math.round(around * .35), 0, Math.PI * 2, 0, Math.PI / 2);
@@ -370,7 +383,7 @@ function startBuild(now) {
     if (!wasSwirling) { const a = seed[i].a, r = 1.2 + seed[i].r; from[i * 3] = Math.cos(a) * r; from[i * 3 + 1] = seed[i].y * 1.4; from[i * 3 + 2] = Math.sin(a) * r; }
   }
   form = {mode: "build", t0: now, from, to};
-  if (!MODE3D) {        // nanoparticle assembly: a swarm gathers at the core, then streams out and builds each part in turn
+  {                     // nanoparticle assembly: a swarm gathers at the core, then streams out and builds each part in turn
     const n = pieces.length, rank = pieces.map((p, i) => [p.home.length(), i]).sort((a, b) => a[0] - b[0]);
     const pd = new Float32Array(n), st = new Float32Array(FORM_N), du = new Float32Array(FORM_N), side = new Float32Array(FORM_N);
     rank.forEach((r, k) => { pd[r[1]] = .5 + k / n * 1.5; });
@@ -435,7 +448,7 @@ function updateForm(now, unit) {
 }
 
 function build(data, isLearning = false) {
-  const list = (data && Array.isArray(data.parts) ? data.parts : []).slice(0, 72);
+  const list = (data && Array.isArray(data.parts) ? data.parts : []).slice(0, 120);
   if (!list.length) throw new Error("no parts");
   clearModel();
   modelData = data; learning = isLearning;
@@ -623,6 +636,7 @@ const toggle = (id, on) => $(id).classList.toggle("on", on);
 function setApart(on) { apart = on; toggle("apart", on); if (!quiz) choose(null); }
 function reset() { if (aiming) { endAim(); say("Scan cancelled", 1500); } model.pos.set(0, 0, 0); zoom = pieceZoom = 1; cut = null; setCutMode(false); setApart(false); }
 function back() {
+  if (relief) { clearRelief(); say("3D session", 1500); return; }
   if (aiming) { endAim(); say("Scan cancelled", 1500); return; }
   if (selected) { choose(null); return; }
   clearModel(); say("Vision core", 1500);
@@ -843,6 +857,58 @@ function showAim(on) {
   toggle("scan", on);
 }
 function endAim() { showAim(false); closeCamera(); }
+
+/* ---------- 3D photo relief: the real photo wrapped on an estimated depth map ---------- */
+let relief = null, reliefT0 = 0, depthEst = null;
+function clearRelief() {
+  if (!relief) return;
+  scene.remove(relief); relief.children.forEach(c => { c.geometry && c.material.dispose(); });
+  relief.geometry.dispose(); if (relief.material.map) relief.material.map.dispose(); relief.material.dispose(); relief = null;
+  $("back").style.display = "none"; document.body.classList.remove("hasmodel");
+}
+function pseudoDepth(cv) {                        // fallback when the depth model cannot load: brightness plus a centre bias
+  const w = 96, h = Math.max(8, Math.round(96 * cv.height / cv.width)), c = document.createElement("canvas"); c.width = w; c.height = h;
+  const x = c.getContext("2d"); x.drawImage(cv, 0, 0, w, h); const px = x.getImageData(0, 0, w, h).data, d = new Float32Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = (j * w + i) * 4, l = (px[k] * .3 + px[k + 1] * .59 + px[k + 2] * .11) / 255, cx = (i / w - .5) * 2, cy = (j / h - .5) * 2;
+    d[j * w + i] = .45 * l + .55 * Math.max(0, 1 - (cx * cx + cy * cy) * .8);
+  }
+  return {w, h, d, real: false};
+}
+async function getDepth(cv) {
+  try {
+    if (!depthEst) {
+      const m = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2/+esm");
+      depthEst = await m.pipeline("depth-estimation", "onnx-community/depth-anything-v2-small", {dtype: "q8", progress_callback: p => { if (p.status === "progress") say("Loading depth model " + Math.round(p.progress) + "%", 60000); }});
+    }
+    say("Measuring depth. Please wait", 60000);
+    const o = await depthEst(cv.toDataURL("image/jpeg", .85)), im = o.depth, ch = im.channels || 1, d = new Float32Array(im.width * im.height);
+    for (let i = 0; i < d.length; i++) d[i] = im.data[i * ch] / 255;
+    return {w: im.width, h: im.height, d, real: true};
+  } catch (e) { return pseudoDepth(cv); }
+}
+function buildRelief(cv, dep) {
+  clearRelief();
+  const cols = 150, ar = cv.height / cv.width, rows = Math.max(10, Math.round(cols * ar)), g = new THREE.PlaneGeometry(1, ar, cols, rows), P = g.attributes.position;
+  const sorted = Float32Array.from(dep.d).sort(), lo = sorted[Math.floor(sorted.length * .02)], hi = sorted[Math.floor(sorted.length * .98)], span = Math.max(.05, hi - lo);
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+    const fx = i / cols * (dep.w - 1), fy = j / rows * (dep.h - 1), x0 = Math.floor(fx), y0 = Math.floor(fy), x1 = Math.min(dep.w - 1, x0 + 1), y1 = Math.min(dep.h - 1, y0 + 1), ax = fx - x0, ay = fy - y0;
+    const v = (dep.d[y0 * dep.w + x0] * (1 - ax) + dep.d[y0 * dep.w + x1] * ax) * (1 - ay) + (dep.d[y1 * dep.w + x0] * (1 - ax) + dep.d[y1 * dep.w + x1] * ax) * ay;
+    P.setZ(j * (cols + 1) + i, (Math.min(1, Math.max(0, (v - lo) / span)) - .35) * .5);
+  }
+  g.computeVertexNormals();
+  const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter;
+  relief = new THREE.Mesh(g, new THREE.MeshBasicMaterial({map: tex, transparent: true, opacity: 0, side: THREE.DoubleSide}));
+  relief.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({color: 0x6fd8ff, wireframe: true, transparent: true, opacity: 0}))); 
+  scene.add(relief); reliefT0 = performance.now(); model.yaw = .5; zoom = 1;
+}
+function updateRelief(now, unit) {
+  if (!relief) return;
+  const k = Math.min(1, (now - reliefT0) / 1400), S = unit * zoom * 2.4, sw = Math.sin(now / 1000 * .8) * (touchAt ? 0 : .1);
+  relief.material.opacity = k; relief.children[0].material.opacity = .12 * k * (1 - Math.min(1, (now - reliefT0) / 3000) * .5);
+  relief.scale.set(S, S, S); relief.position.set(model.pos.x, model.pos.y + unit * .1, 0);
+  relief.rotation.set(-.08, Math.max(-.85, Math.min(.85, model.yaw - .5)) + sw, 0);
+}
 async function scan() {
   if (busy) return;
   if (!app()) { say("Scanning works only inside the Vision app"); return; }
@@ -856,6 +922,12 @@ async function scan() {
   const k = Math.min(1, 1024 / Math.max(video.videoWidth, video.videoHeight)), c = document.createElement("canvas");
   c.width = video.videoWidth * k; c.height = video.videoHeight * k;
   c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
+  if (MODE3D) {
+    busy = true; say("Building your 3D scan. Please wait", 60000); $("sweep").style.display = "block"; beep(200, 1200, .8); startSwirl(); endAim(); clearRelief();
+    getDepth(c).then(dep => { buildRelief(c, dep); form = null; busy = false; $("sweep").style.display = "none"; $("back").style.display = "block"; document.body.classList.add("hasmodel");
+      say(dep.real ? "3D scan ready. Drag to turn it" : "Depth model could not load, showing approximate depth", 5000); beep(300, 1800, .6); });
+    return;
+  }
   busy = true; say("Scanning. Please wait", 60000); $("sweep").style.display = "block"; beep(200, 1200, .8); startSwirl();
   app().analyze(c.toDataURL("image/jpeg", .85).split(",")[1]);
   endAim();
@@ -1006,8 +1078,8 @@ function drawModel(unit) {
     p.g.scale.setScalar(p.g.scale.x + (s - p.g.scale.x) * .15);
     p.g.rotation.y = chosen ? p.g.rotation.y + .012 : p.ry;
     const dim = selected && !chosen;
-    const fa = MODE3D ? formAlpha : (p.born === undefined ? 1 : p.born);
-    p.skin.material.uniforms.opacity.value = MODE3D ? (dim ? .14 : 1) * formAlpha : (dim ? .06 : .45) * fa;
+    const fa = p.born === undefined ? 1 : p.born;
+    p.skin.material.uniforms.opacity.value = MODE3D ? (dim ? .14 : 1) * fa : (dim ? .06 : .45) * fa;
     p.edges.material.opacity = (dim ? .1 : .95) * fa;
     p.mesh.material.opacity = (dim ? .05 : .4) * fa;
     p.sparkle.material.opacity = (dim ? .05 : .8) * fa;
@@ -1035,14 +1107,14 @@ function frame(now) {
   const t = now / 1000, unit = model.size;
   clockU.value = t % 1000;
   drawOverlay();
-  if (!touchAt && !selected && !sliceMode) model.yaw += .004;
+  if (!touchAt && !selected && !sliceMode && !relief) model.yaw += .004;
   explode += ((apart ? 1 : 0) - explode) * .1;
   const showCore = !pieces && !MODE3D && !COMPANION;
   core.visible = showCore; modelGroup.visible = !!pieces;
-  if (MODE3D && !pieces && !form) startSwirl(true);
+  if (MODE3D && !pieces && !form && !relief) startSwirl(true);
   if (showCore) drawCore(t, unit * zoom, V(model.pos.x, model.pos.y + Math.sin(t * 1.5) * 6, 0), explode);
   else if (pieces) drawModel(unit);
-  updateForm(now, unit);
+  updateForm(now, unit); updateRelief(now, unit);
 
   base.position.set(model.pos.x, model.pos.y - unit * zoom * (pieces ? 1.75 : 1.9), 0);
   base.rotation.set(.3, model.yaw, 0);
