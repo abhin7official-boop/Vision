@@ -51,7 +51,7 @@ body.hasmodel #hud{display:block}
 <div id="bottom">
   <div id="info"></div>
   <nav>
-    <button id="scan">SCAN</button><button id="mic">MIC</button><button id="ask">ASK</button><button id="learn">LEARN</button><button id="saved">SAVED</button>
+    <button id="scan">SCAN</button><button id="mic">MIC</button><button id="ask">ASK</button><button id="learn">LEARN</button><button id="saved">SAVED</button><button id="head">HEAD</button>
     <button id="apart">APART</button><button id="sliceBtn">SLICE</button><button id="save">SAVE</button><button id="colour">COLOUR</button><button id="reset">RESET</button>
   </nav>
 </div>
@@ -636,6 +636,7 @@ const toggle = (id, on) => $(id).classList.toggle("on", on);
 function setApart(on) { apart = on; toggle("apart", on); if (!quiz) choose(null); }
 function reset() { if (aiming) { endAim(); say("Scan cancelled", 1500); } model.pos.set(0, 0, 0); zoom = pieceZoom = 1; cut = null; setCutMode(false); setApart(false); }
 function back() {
+  if (headOn && !aiming && !selected && !relief && !pieces) { headStop("Head control off"); return; }
   if (relief) { clearRelief(); say("3D session", 1500); return; }
   if (aiming) { endAim(); say("Scan cancelled", 1500); return; }
   if (selected) { choose(null); return; }
@@ -997,6 +998,48 @@ window.onVoice = text => {
 };
 
 /* ---------- Buttons ---------- */
+
+/* ---------- Head control: turn your head to rotate the model, tilt it to zoom (front camera, runs on the phone) ---------- */
+let headOn = false, headLM = null, headVid = null, headStream = null, headTimer = 0, headBase = null, headFrames = 0, headNoFace = 0;
+function headStop(msg) {
+  headOn = false; clearInterval(headTimer); headTimer = 0; toggle("head", false);
+  if (headStream) { headStream.getTracks().forEach(t => t.stop()); headStream = null; }
+  if (headVid) { headVid.srcObject = null; headVid = null; }
+  if (msg) say(msg, 3000);
+}
+async function headStart() {
+  if (headOn) { headStop("Head control off"); return; }
+  if (aiming || busy) { say("Finish the scan first", 2500); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { say("Head control needs the camera"); return; }
+  say("Starting head control. The first time needs internet", 60000);
+  try {
+    if (!headLM) {
+      const base = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+      const v = await import(base + "/vision_bundle.mjs"), fs = await v.FilesetResolver.forVisionTasks(base + "/wasm");
+      headLM = await v.FaceLandmarker.createFromOptions(fs, {baseOptions: {modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"}, runningMode: "VIDEO", numFaces: 1});
+    }
+    headStream = await navigator.mediaDevices.getUserMedia({video: {facingMode: "user", width: {ideal: 320}, height: {ideal: 240}}, audio: false});
+    headVid = document.createElement("video"); headVid.srcObject = headStream; headVid.muted = true; headVid.playsInline = true; await headVid.play();
+    headOn = true; headBase = null; headFrames = 0; headNoFace = 0; toggle("head", true);
+    say("Head control on. Look straight, then turn your head to rotate. Tilt to zoom", 6000);
+    headTimer = setInterval(headTick, 66);
+  } catch (e) { headStop("Head control could not start"); }
+}
+function headTick() {
+  if (!headOn || !headVid || !headVid.videoWidth) return;
+  let r; try { r = headLM.detectForVideo(headVid, performance.now()); } catch (e) { return; }
+  const L = r.faceLandmarks && r.faceLandmarks[0];
+  if (!L) { if (++headNoFace === 60) say("I cannot see your face", 2500); return; }
+  headNoFace = 0;
+  const nose = L[1], lc = L[234], rc = L[454], e1 = L[33], e2 = L[263];
+  const width = Math.max(.01, Math.abs(rc.x - lc.x)), yawN = (nose.x - (lc.x + rc.x) / 2) / width, roll = Math.atan2(e2.y - e1.y, e2.x - e1.x);
+  if (!headBase) { headBase = {y: yawN, r: roll, n: 0}; }
+  if (headFrames++ < 8) { headBase.y += (yawN - headBase.y) * .4; headBase.r += (roll - headBase.r) * .4; return; }   // find the neutral pose first
+  const dy = yawN - headBase.y, dr = roll - headBase.r;
+  if (Math.abs(dy) > .1) model.yaw -= Math.sign(dy) * (Math.abs(dy) - .1) * .5;                 // turn your head to turn the model
+  if (Math.abs(dr) > .12) zoom = Math.min(2.6, Math.max(.5, zoom * (1 + Math.sign(dr) * (Math.abs(dr) - .12) * .5)));   // tilt to zoom
+}
+$("head").onclick = headStart;
 $("scan").onclick = scan;
 $("mic").onclick = () => { if (app() && app().voice) app().voice(); else say("Install the new Vision app to use voice"); };
 $("ask").onclick = () => ask("What is this and how does it work?");
