@@ -881,13 +881,16 @@ async function getDepth(cv) {
   try {
     if (!depthEst) {
       const m = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2/+esm");
-      depthEst = await m.pipeline("depth-estimation", "onnx-community/depth-anything-v2-small", {dtype: "q8", progress_callback: p => { if (p.status === "progress") say("Loading depth model " + Math.round(p.progress) + "%", 60000); }});
+      depthEst = await Promise.race([m.pipeline("depth-estimation", "onnx-community/depth-anything-v2-small", {dtype: "q8", progress_callback: p => { if (p.status === "progress") say("Loading depth model " + Math.round(p.progress) + "%", 60000); }}), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 90000))]);
     }
     say("Measuring depth. Please wait", 60000);
-    const o = await depthEst(cv.toDataURL("image/jpeg", .85)), im = o.depth, ch = im.channels || 1, d = new Float32Array(im.width * im.height);
+    const small = document.createElement("canvas"), sk = Math.min(1, 384 / Math.max(cv.width, cv.height));
+    small.width = Math.round(cv.width * sk); small.height = Math.round(cv.height * sk);
+    small.getContext("2d").drawImage(cv, 0, 0, small.width, small.height);
+    const o = await Promise.race([depthEst(small.toDataURL("image/jpeg", .8)), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 30000))]), im = o.depth, ch = im.channels || 1, d = new Float32Array(im.width * im.height);
     for (let i = 0; i < d.length; i++) d[i] = im.data[i * ch] / 255;
     return {w: im.width, h: im.height, d, real: true};
-  } catch (e) { return pseudoDepth(cv); }
+  } catch (e) { depthEst = null; return pseudoDepth(cv); }
 }
 function buildRelief(cv, dep) {
   clearRelief();
@@ -926,7 +929,7 @@ async function scan() {
   c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
   if (MODE3D) {
     busy = true; say("Building your 3D scan. Please wait", 60000); $("sweep").style.display = "block"; beep(200, 1200, .8); startSwirl(); endAim(); clearRelief();
-    getDepth(c).then(dep => { buildRelief(c, dep); form = null; busy = false; $("sweep").style.display = "none"; $("back").style.display = "block"; document.body.classList.add("hasmodel");
+    getDepth(c).catch(() => pseudoDepth(c)).then(dep => { buildRelief(c, dep); form = null; busy = false; $("sweep").style.display = "none"; $("back").style.display = "block"; document.body.classList.add("hasmodel");
       say(dep.real ? "3D scan ready. Drag to turn it" : "Depth model could not load, showing approximate depth", 5000); beep(300, 1800, .6); });
     return;
   }
