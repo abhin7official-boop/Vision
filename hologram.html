@@ -63,8 +63,18 @@ body.hasmodel #hud{display:block}
   <div>PARTS : <span id="hParts"></span></div>
   <div class="log">&gt;&gt; RENDERING...<br>&gt;&gt; HOLOGRAM ACTIVE<br>&gt;&gt; SYSTEM STABLE</div></div>
 <div id="panel"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+window.__t3 = (async function () {
+  const urls = ["three.min.js", "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js", "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js", "https://unpkg.com/three@0.128.0/build/three.min.js"];
+  for (const u of urls) {
+    if (window.THREE) break;
+    await new Promise(res => { const t = document.createElement("script"); t.src = u; t.onload = t.onerror = res; document.head.appendChild(t); setTimeout(res, 12000); });
+  }
+  if (!window.THREE) { const d = document.createElement("div"); d.style.cssText = "position:fixed;left:12px;right:12px;top:40%;z-index:99;background:#041326;border:1px solid #3fb8ff;color:#cfeeff;padding:16px;font:13px/1.5 system-ui;text-align:center"; d.innerHTML = "<b>3D engine (three.js) could not load.</b><br>Check your internet connection, or add three.min.js next to hologram.html."; document.body.appendChild(d); }
+})();
+</script>
 <script type="module">
+await window.__t3;
 const $ = id => document.getElementById(id), video = $("cam");
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const msg = t => { if ($("msg").textContent !== t) $("msg").textContent = t; };
@@ -846,18 +856,11 @@ window.onScanResult = text => {
     // laptops get the detailed built-in model instead of the rough estimate
     if (/laptop|macbook|chromebook|notebook computer/i.test(name) && !/bag|charger|stand|sleeve|cooler|adapter/i.test(name)) {
       build(LESSONS.Laptop); say("Laptop found: showing a typical laptop. Press APART", 7000);
-    } else { build(fitScan(data)); if (name) say("This is: " + name + ". Tap a part to learn about it", 9000); }
+    } else build(fitScan(data));
   }
   catch (e) { endForm(); say("Could not build a model. Try again with the object filling the view."); }
 };
-window.onScanError = text => {
-  compThink = false; busy = false; $("sweep").style.display = "none"; endForm(); say(String(text), 7000);
-  if (MODE3D && lastShot) {                     // Gemini failed: show the photo as a depth relief instead
-    const c = lastShot; busy = true; $("sweep").style.display = "block"; clearRelief();
-    getDepth(c).catch(() => pseudoDepth(c)).then(dep => { buildRelief(c, dep); form = null; busy = false; $("sweep").style.display = "none"; $("back").style.display = "block"; document.body.classList.add("hasmodel");
-      say("Could not identify it, showing a depth view instead", 6000); });
-  }
-};
+window.onScanError = text => { compThink = false; busy = false; $("sweep").style.display = "none"; endForm(); say(String(text), 7000); };
 let aiming = false;
 function showAim(on) {
   aiming = on;
@@ -888,16 +891,13 @@ async function getDepth(cv) {
   try {
     if (!depthEst) {
       const m = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2/+esm");
-      depthEst = await Promise.race([m.pipeline("depth-estimation", "onnx-community/depth-anything-v2-small", {dtype: "q8", progress_callback: p => { if (p.status === "progress") say("Loading depth model " + Math.round(p.progress) + "%", 60000); }}), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 90000))]);
+      depthEst = await m.pipeline("depth-estimation", "onnx-community/depth-anything-v2-small", {dtype: "q8", progress_callback: p => { if (p.status === "progress") say("Loading depth model " + Math.round(p.progress) + "%", 60000); }});
     }
     say("Measuring depth. Please wait", 60000);
-    const small = document.createElement("canvas"), sk = Math.min(1, 384 / Math.max(cv.width, cv.height));
-    small.width = Math.round(cv.width * sk); small.height = Math.round(cv.height * sk);
-    small.getContext("2d").drawImage(cv, 0, 0, small.width, small.height);
-    const o = await Promise.race([depthEst(small.toDataURL("image/jpeg", .8)), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 30000))]), im = o.depth, ch = im.channels || 1, d = new Float32Array(im.width * im.height);
+    const o = await depthEst(cv.toDataURL("image/jpeg", .85)), im = o.depth, ch = im.channels || 1, d = new Float32Array(im.width * im.height);
     for (let i = 0; i < d.length; i++) d[i] = im.data[i * ch] / 255;
     return {w: im.width, h: im.height, d, real: true};
-  } catch (e) { depthEst = null; return pseudoDepth(cv); }
+  } catch (e) { return pseudoDepth(cv); }
 }
 function buildRelief(cv, dep) {
   clearRelief();
@@ -921,7 +921,6 @@ function updateRelief(now, unit) {
   relief.scale.set(S, S, S); relief.position.set(model.pos.x, model.pos.y + unit * .1, 0);
   relief.rotation.set(-.08, Math.max(-.85, Math.min(.85, model.yaw - .5)) + sw, 0);
 }
-let lastShot = null;
 async function scan() {
   if (busy) return;
   if (!app()) { say("Scanning works only inside the Vision app"); return; }
@@ -935,11 +934,13 @@ async function scan() {
   const k = Math.min(1, 1024 / Math.max(video.videoWidth, video.videoHeight)), c = document.createElement("canvas");
   c.width = video.videoWidth * k; c.height = video.videoHeight * k;
   c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
-  if (MODE3D && !(app() && app().analyze)) {
-    say("Update the Vision app to build 3D models", 6000); return;
+  if (MODE3D) {
+    busy = true; say("Building your 3D scan. Please wait", 60000); $("sweep").style.display = "block"; beep(200, 1200, .8); startSwirl(); endAim(); clearRelief();
+    getDepth(c).then(dep => { buildRelief(c, dep); form = null; busy = false; $("sweep").style.display = "none"; $("back").style.display = "block"; document.body.classList.add("hasmodel");
+      say(dep.real ? "3D scan ready. Drag to turn it" : "Depth model could not load, showing approximate depth", 5000); beep(300, 1800, .6); });
+    return;
   }
-  lastShot = c;
-  busy = true; say(MODE3D ? "Identifying the object and building its 3D model..." : "Scanning. Please wait", 60000); $("sweep").style.display = "block"; beep(200, 1200, .8); startSwirl();
+  busy = true; say("Scanning. Please wait", 60000); $("sweep").style.display = "block"; beep(200, 1200, .8); startSwirl();
   app().analyze(c.toDataURL("image/jpeg", .85).split(",")[1]);
   endAim();
 }
