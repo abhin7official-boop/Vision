@@ -40,6 +40,17 @@ body.hasmodel #hud{display:block}
 .aiming #hud{display:none!important}
 #sweep{position:fixed;left:0;right:0;height:3px;background:var(--c);box-shadow:0 0 24px 8px var(--c);display:none;pointer-events:none;animation:sweep 1.6s ease-in-out infinite alternate}
 @keyframes sweep{from{top:12%}to{top:80%}}
+
+#tv{position:fixed;inset:0;z-index:30;display:none;background:radial-gradient(ellipse at 50% 55%,#1a0b3a 0%,#05010d 75%)}
+#tvc{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#tvx{position:absolute;right:12px;top:12px;padding:10px 16px;font:600 12px system-ui;letter-spacing:.14em;color:#fff;background:rgba(20,6,40,.8);border:1px solid #b878ff;border-radius:4px}
+#tvt{position:absolute;left:0;right:0;top:16px;text-align:center;font:600 11px system-ui;letter-spacing:.3em;color:#ffc857;text-shadow:0 0 10px #ffc857}
+#tkey{position:fixed;inset:0;z-index:31;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.8);padding:20px}
+#tkey div{max-width:340px;width:100%;background:#14062c;border:1px solid #b878ff;border-radius:6px;padding:18px;color:#f1e4ff;font:13px/1.5 system-ui}
+#tkey input{width:100%;margin:10px 0;padding:10px;background:#05010d;color:#fff;border:1px solid #b878ff;border-radius:4px;font:13px monospace}
+#tkey button{padding:10px 14px;margin-right:8px;background:#2a0f55;color:#fff;border:1px solid #b878ff;border-radius:4px;font:600 12px system-ui;letter-spacing:.08em}
+#tprog{position:fixed;left:16px;right:16px;bottom:120px;z-index:20;display:none;height:4px;background:rgba(184,120,255,.25)}
+#tprog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#b878ff,#ff3cbe,#ffc857);transition:width .4s}
 </style>
 </head>
 <body>
@@ -53,7 +64,7 @@ body.hasmodel #hud{display:block}
   <div id="info"></div>
   <nav>
     <button id="scan">SCAN</button><button id="mic">MIC</button><button id="ask">ASK</button><button id="learn">LEARN</button><button id="saved">SAVED</button><button id="head">HEAD</button>
-    <button id="apart">APART</button><button id="sliceBtn">SLICE</button><button id="save">SAVE</button><button id="colour">COLOUR</button><button id="reset">RESET</button>
+    <button id="tripo">TRUE 3D</button><button id="apart">APART</button><button id="sliceBtn">SLICE</button><button id="save">SAVE</button><button id="colour">COLOUR</button><button id="reset">RESET</button>
   </nav>
 </div>
 <div id="hud"><b>LIVE HOLOGRAM</b>
@@ -62,6 +73,9 @@ body.hasmodel #hud{display:block}
   <div>SIMULATION : 100%</div>
   <div>PARTS : <span id="hParts"></span></div>
   <div class="log">&gt;&gt; RENDERING...<br>&gt;&gt; HOLOGRAM ACTIVE<br>&gt;&gt; SYSTEM STABLE</div></div>
+<div id="tv"><canvas id="tvc"></canvas><div id="tvt">TRUE 3D MODEL</div><button id="tvx">CLOSE</button></div>
+<div id="tkey"><div><b style="letter-spacing:.14em">TRIPO AI KEY</b><br>Paste your Tripo API key (starts with <b>tsk_</b>) from platform.tripo3d.ai. It is saved only on this phone. Each model uses about 30 to 50 Tripo credits.<input id="tkin" type="password" placeholder="tsk_..." autocomplete="off"><button id="tksave">SAVE</button><button id="tkno">CANCEL</button><button id="tkdel" style="display:none">REMOVE KEY</button></div></div>
+<div id="tprog"><i></i></div>
 <div id="panel"></div>
 <script>
 window.__t3 = (async function () {
@@ -870,6 +884,66 @@ function showAim(on) {
 }
 function endAim() { showAim(false); closeCamera(); }
 
+/* ---------- Tripo AI: a real 3D model of what you scanned ---------- */
+let lastScan = null, tripoBusy = false;
+const tv$ = id => document.getElementById(id);
+if (!MODE3D) tv$("tripo").style.display = "none";
+const tripoApp = () => { try { return window.VisionHolo && VisionHolo.tripoStart ? VisionHolo : null; } catch (e) { return null; } };
+function tProg(p) { const b = tv$("tprog"); b.style.display = p == null ? "none" : "block"; if (p != null) b.firstChild.style.width = p + "%"; }
+tv$("tripo").onclick = () => {
+  const A = tripoApp();
+  if (!A) { say("Install the new Vision app to use Tripo", 6000); return; }
+  if (tripoBusy) { say("Tripo is still building. Please wait", 4000); return; }
+  if (!lastScan) { say("Press SCAN, then CAPTURE, first. Then tap TRUE 3D", 6000); return; }
+  if (!A.tripoHasKey()) { tv$("tkdel").style.display = "none"; tv$("tkey").style.display = "flex"; return; }
+  tripoBusy = true; tProg(2); say("Sending your scan to Tripo AI...", 60000);
+  A.tripoStart(lastScan.toDataURL("image/jpeg", .9).split(",")[1]);
+};
+tv$("tripo").oncontextmenu = e => { e.preventDefault(); const A = tripoApp(); if (A && A.tripoHasKey()) { tv$("tkdel").style.display = "inline-block"; tv$("tkey").style.display = "flex"; } };
+tv$("tkno").onclick = () => { tv$("tkey").style.display = "none"; };
+tv$("tkdel").onclick = () => { try { VisionHolo.tripoClearKey(); } catch (e) {} tv$("tkey").style.display = "none"; say("Tripo key removed", 4000); };
+tv$("tksave").onclick = () => {
+  const k = tv$("tkin").value.trim();
+  if (!/^tsk_/.test(k)) { say("That does not look like a Tripo key. It starts with tsk_", 6000); return; }
+  try { VisionHolo.tripoSetKey(k); } catch (e) {}
+  tv$("tkin").value = ""; tv$("tkey").style.display = "none"; say("Key saved. Tap TRUE 3D again", 5000);
+};
+window.onTripoProgress = t => { const [p, m] = String(t).split("|"); tProg(+p); say("Tripo AI: " + m + " " + p + "%", 60000); };
+window.onTripoError = t => { tripoBusy = false; tProg(null); say(String(t), 9000); };
+window.onTripoDone = url => { tripoBusy = false; tProg(100); setTimeout(() => tProg(null), 800); openViewer(url).catch(e => say("Could not open the viewer: " + e.message, 8000)); };
+const loadScript = src => new Promise((res, rej) => {
+  if (document.querySelector('script[data-x="' + src + '"]')) return res();
+  const s = document.createElement("script"); s.src = src; s.dataset.x = src; s.onload = res; s.onerror = () => rej(new Error("could not load " + src.split("/").pop())); document.head.appendChild(s);
+});
+const EX = "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/";
+let tview = null;
+async function openViewer(url) {
+  await loadScript(EX + "loaders/GLTFLoader.js"); await loadScript(EX + "controls/OrbitControls.js");
+  closeViewer();
+  const box = tv$("tv"), cvs = tv$("tvc"); box.style.display = "block";
+  const r = new THREE.WebGLRenderer({canvas: cvs, antialias: true, alpha: true});
+  r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); r.setSize(innerWidth, innerHeight); r.outputEncoding = THREE.sRGBEncoding;
+  const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, .01, 100); cam.position.set(0, .5, 3.2);
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x302040, 1.15));
+  const dl = new THREE.DirectionalLight(0xffffff, 1.3); dl.position.set(2, 3, 2); sc.add(dl);
+  const rl = new THREE.DirectionalLight(0xb878ff, .9); rl.position.set(-2, 1, -2); sc.add(rl);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.9, 1.0, 64), new THREE.MeshBasicMaterial({color: 0xb878ff, side: THREE.DoubleSide, transparent: true, opacity: .8}));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = -.85; sc.add(ring);
+  const ctl = new THREE.OrbitControls(cam, cvs); ctl.enableDamping = true; ctl.autoRotate = true; ctl.autoRotateSpeed = 1.6;
+  new THREE.GLTFLoader().load(url + "?t=" + Date.now(), g => {
+    const m = g.scene, bb = new THREE.Box3().setFromObject(m), sz = bb.getSize(new THREE.Vector3()), ce = bb.getCenter(new THREE.Vector3()), k = 1.7 / Math.max(sz.x, sz.y, sz.z, 1e-6);
+    m.scale.setScalar(k); m.position.sub(ce.multiplyScalar(k)); sc.add(m); ring.position.y = -sz.y * k / 2 - .05;
+    say("True 3D model ready. Drag to turn, pinch to zoom", 6000);
+  }, undefined, () => say("Could not load the 3D model file", 8000));
+  let raf = 0; const loop = () => { raf = requestAnimationFrame(loop); ctl.update(); r.render(sc, cam); };
+  const onr = () => { r.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
+  addEventListener("resize", onr); loop();
+  tview = () => { cancelAnimationFrame(raf); removeEventListener("resize", onr); ctl.dispose(); r.dispose(); box.style.display = "none"; };
+}
+function closeViewer() { if (tview) { tview(); tview = null; } tv$("tv").style.display = "none"; }
+tv$("tvx").onclick = closeViewer;
+
+
 /* ---------- 3D photo relief: the real photo wrapped on an estimated depth map ---------- */
 let relief = null, reliefT0 = 0, depthEst = null;
 function clearRelief() {
@@ -935,6 +1009,7 @@ async function scan() {
   c.width = video.videoWidth * k; c.height = video.videoHeight * k;
   c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
   if (MODE3D) {
+    lastScan = c;
     busy = true; say("Building your 3D scan. Please wait", 60000); $("sweep").style.display = "block"; beep(200, 1200, .8); startSwirl(); endAim(); clearRelief();
     getDepth(c).then(dep => { buildRelief(c, dep); form = null; busy = false; $("sweep").style.display = "none"; $("back").style.display = "block"; document.body.classList.add("hasmodel");
       say(dep.real ? "3D scan ready. Drag to turn it" : "Depth model could not load, showing approximate depth", 5000); beep(300, 1800, .6); });
