@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Vision Engineering System</title>
+<style>
+:root{--c:#27e6ff;--c2:#2f7bff;--cr:39,230,255;--ok:#38ffb0;--warn:#ffc857;--bad:#ff5a6e;--bg:#000;
+--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;background:#000;color:#cfefff;overflow:hidden;overscroll-behavior:none;
+font:12px/1.4 ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none}
+#hud>*{pointer-events:auto}
+#top{position:absolute;left:0;right:0;top:0;padding:calc(var(--st) + 10px) calc(var(--sr) + 14px) 0 calc(var(--sl) + 14px);text-align:center;pointer-events:none}
+#top h1{margin:0;font-size:13px;letter-spacing:.34em;font-weight:600;color:var(--c);text-shadow:0 0 14px rgba(var(--cr),.7)}
+#top .sub{margin-top:3px;font-size:9px;letter-spacing:.3em;color:rgba(var(--cr),.55)}
+#chips{display:flex;justify-content:center;gap:8px;margin-top:9px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid rgba(var(--cr),.35);
+background:rgba(4,22,34,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-size:9.5px;letter-spacing:.16em;color:#bdeeff}
+.chip i{width:7px;height:7px;border-radius:50%;background:var(--warn);box-shadow:0 0 8px currentColor;color:var(--warn)}
+.chip.on i{background:var(--ok);color:var(--ok)}
+.chip.busy i{background:var(--c);color:var(--c);animation:pl 1s infinite}
+@keyframes pl{50%{opacity:.25}}
+#note{position:absolute;left:50%;top:calc(var(--st) + 104px);transform:translateX(-50%);max-width:86vw;text-align:center;font-size:10.5px;letter-spacing:.1em;
+color:#e6fbff;padding:6px 12px;border:1px solid rgba(var(--cr),.3);background:rgba(2,16,26,.6);border-radius:8px;opacity:0;transition:opacity .3s;pointer-events:none}
+#note.show{opacity:1}
+#side{position:absolute;right:calc(var(--sr) + 10px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:9px}
+.mini,.dockb{border:1px solid rgba(var(--cr),.4);background:rgba(3,20,32,.6);color:#d6f7ff;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+font:inherit;letter-spacing:.14em;touch-action:manipulation;cursor:pointer}
+.mini{width:46px;height:46px;border-radius:14px;font-size:8.5px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.15;padding:0}
+.mini.on,.dockb.on{background:rgba(var(--cr),.22);border-color:var(--c);box-shadow:0 0 14px rgba(var(--cr),.45) inset,0 0 12px rgba(var(--cr),.3);color:#fff}
+.mini:active,.dockb:active{transform:scale(.94)}
+#dock{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 12px);display:flex;gap:7px;padding:7px;border-radius:20px;
+border:1px solid rgba(var(--cr),.3);background:rgba(2,14,22,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);width:min(94vw,470px);z-index:5}
+.dockb{flex:1;height:48px;border-radius:14px;font-size:9.5px;font-weight:600}
+#sheet{position:absolute;left:0;right:0;bottom:0;z-index:4;transform:translateY(105%);transition:transform .35s cubic-bezier(.2,.8,.2,1);
+background:linear-gradient(180deg,rgba(4,24,38,.9),rgba(1,8,14,.96));border-top:1px solid rgba(var(--cr),.5);border-radius:22px 22px 0 0;
+padding:8px 16px calc(var(--sb) + 86px);max-height:68vh;overflow:auto;box-shadow:0 -10px 40px rgba(var(--cr),.18);touch-action:pan-y}
+#sheet.open{transform:none}
+#sheet.peek{transform:translateY(calc(100% - 150px - var(--sb)))}
+#grip{width:44px;height:4px;border-radius:2px;background:rgba(var(--cr),.55);margin:2px auto 10px}
+#sheet h2{margin:0;font-size:15px;letter-spacing:.12em;color:#fff;font-weight:600}
+#sheet .row{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid rgba(var(--cr),.12);font-size:11px}
+#sheet .row b{flex:0 0 96px;color:rgba(var(--cr),.85);font-weight:500;letter-spacing:.12em;font-size:9.5px;padding-top:1px}
+#sheet .row span{flex:1;color:#e4f8ff;-webkit-user-select:text;user-select:text}
+#sheet .st{display:inline-block;padding:2px 8px;border-radius:99px;font-size:9px;letter-spacing:.14em;border:1px solid var(--ok);color:var(--ok);margin-left:8px;vertical-align:middle}
+#ai{white-space:pre-wrap;line-height:1.5}
+#sbtn{display:flex;gap:8px;margin-top:12px}
+#sbtn button{flex:1;height:40px;border-radius:12px;border:1px solid rgba(var(--cr),.5);background:rgba(var(--cr),.12);color:#e9fcff;font:inherit;font-size:10px;letter-spacing:.14em}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;transform:translate(-50%,-50%);font-size:9px;letter-spacing:.1em;color:#d9f8ff;padding:3px 7px;border:1px solid rgba(var(--cr),.55);
+background:rgba(2,18,28,.7);border-radius:6px;white-space:nowrap;text-shadow:0 0 6px rgba(var(--cr),.8)}
+#fail,#load{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;flex-direction:column;background:#000;text-align:center;padding:26px;gap:14px}
+#load{display:flex}
+#load .ring{width:84px;height:84px;border-radius:50%;border:2px solid rgba(var(--cr),.2);border-top-color:var(--c);animation:sp 1s linear infinite;box-shadow:0 0 24px rgba(var(--cr),.4)}
+#load .ring+.ring{position:absolute;width:56px;height:56px;border-top-color:var(--c2);animation-duration:1.7s;animation-direction:reverse}
+@keyframes sp{to{transform:rotate(360deg)}}
+#load p,#fail p{margin:0;letter-spacing:.22em;font-size:10px;color:rgba(var(--cr),.8)}
+#load .box{position:relative;width:84px;height:84px;display:flex;align-items:center;justify-content:center}
+#url{position:fixed;inset:0;z-index:15;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.78)}
+#url>div{width:min(90vw,420px);padding:16px;border:1px solid rgba(var(--cr),.5);border-radius:16px;background:#031521}
+#url input[type=text]{width:100%;height:42px;margin:10px 0;border-radius:10px;border:1px solid rgba(var(--cr),.4);background:#000;color:#fff;padding:0 10px;font:inherit;-webkit-user-select:text;user-select:text}
+#url button{height:40px;padding:0 14px;margin-right:8px;border-radius:10px;border:1px solid rgba(var(--cr),.5);background:rgba(var(--cr),.14);color:#e9fcff;font:inherit;letter-spacing:.1em}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="hud">
+  <div id="top">
+    <h1>VISION ENGINEERING SYSTEM</h1>
+    <div class="sub" id="mname" title="Reference data is illustrative">ARC DRIVE CORE · REFERENCE MODEL</div>
+    <div id="chips">
+      <span class="chip" id="cLink"><i></i><span id="tLink">VISION LINK</span></span>
+      <span class="chip" id="cAi"><i></i><span id="tAi">AI · IDLE</span></span>
+    </div>
+  </div>
+  <div id="note"></div>
+  <div id="labels"></div>
+  <div id="side">
+    <button class="mini" id="bWire">WIRE</button>
+    <button class="mini" id="bIn">INSIDE</button>
+    <button class="mini" id="bMic">MIC</button>
+    <button class="mini" id="bLoad">LOAD<br>GLB</button>
+  </div>
+  <div id="sheet">
+    <div id="grip"></div>
+    <h2><span id="pName">COMPONENT</span><span class="st" id="pSt">NOMINAL</span></h2>
+    <div class="row"><b>DIMENSIONS</b><span id="pDim"></span></div>
+    <div class="row"><b>MATERIAL</b><span id="pMat"></span></div>
+    <div class="row"><b>SPECIFICATIONS</b><span id="pSpec"></span></div>
+    <div class="row"><b>AI ANALYSIS</b><span id="ai">Tap ANALYSE to ask Vision.</span></div>
+    <div id="sbtn"><button id="bAn">ANALYSE</button><button id="bCl">CLOSE</button></div>
+  </div>
+  <div id="dock">
+    <button class="dockb on" id="bRot">ROTATE</button>
+    <button class="dockb" id="bScan">SCAN</button>
+    <button class="dockb" id="bEx">EXPLODE</button>
+    <button class="dockb" id="bAs">ASSEMBLE</button>
+    <button class="dockb" id="bRes">RESET</button>
+  </div>
+</div>
+<div id="url"><div>
+  <b style="letter-spacing:.14em">LOAD A GLB / GLTF MODEL</b>
+  <input type="text" id="urlIn" placeholder="https://.../model.glb" autocomplete="off">
+  <input type="file" id="fileIn" accept=".glb,.gltf,model/gltf-binary" style="display:none">
+  <button id="uGo">LOAD LINK</button><button id="uFile">CHOOSE FILE</button><button id="uNo">CANCEL</button>
+</div></div>
+<div id="fail"><div class="box"></div><p id="failT">3D GRAPHICS NOT AVAILABLE</p><p style="letter-spacing:.06em;color:#9fdcec;font-size:11px" id="failS"></p></div>
+<div id="load"><div class="box"><div class="ring"></div><div class="ring"></div></div><p>INITIALISING ENGINEERING SYSTEM</p></div>
+
+<script>
+/* Loads three.js: a local copy first, then public copies. */
+window.__t3 = (async function () {
+  const urls = ["three.min.js", "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js", "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js", "https://unpkg.com/three@0.128.0/build/three.min.js"];
+  for (const u of urls) {
+    if (window.THREE) break;
+    await new Promise(res => { const t = document.createElement("script"); t.src = u; t.onload = t.onerror = res; document.head.appendChild(t); setTimeout(res, 12000); });
+  }
+})();
+</script>
+<script type="module">
+await window.__t3;
+const $ = id => document.getElementById(id);
+const B = () => { try { return window.VisionHolo || null; } catch (e) { return null; } };
+
+/* ---------- small helpers ---------- */
+let noteTimer = 0;
+function note(t, ms = 3200) {
+  const n = $("note"); n.textContent = t; n.classList.add("show");
+  clearTimeout(noteTimer); noteTimer = setTimeout(() => n.classList.remove("show"), ms);
+}
+function fail(title, sub) {
+  $("load").style.display = "none";
+  $("failT").textContent = title; $("failS").textContent = sub || "";
+  $("fail").style.display = "flex";
+}
+if (!window.THREE) { fail("3D ENGINE (three.js) COULD NOT LOAD", "Check the internet connection, or put three.min.js next to engineering.html."); throw new Error("three.js missing"); }
+
+/* ---------- renderer with fallback ---------- */
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas: $("gl"), antialias: devicePixelRatio < 2.5, alpha: false, powerPreference: "high-performance" });
+} catch (e) {
+  fail("3D GRAPHICS NOT SUPPORTED", "This phone's graphics could not start WebGL. Update Android System WebView and try again.");
+  throw e;
+}
+let LOW = false;               // lowered automatically when frames are slow
+let pr = Math.min(devicePixelRatio || 1, 2);
+renderer.setPixelRatio(pr);
+renderer.setClearColor(0x000000, 1);
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x000000, 0.045);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  // narrow portrait screens need the camera further back to keep the whole model in view
+  baseDist = h > w ? 6.6 : 5.2;
+}
+addEventListener("resize", resize);
+
+/* ---------- lights ---------- */
+scene.add(new THREE.AmbientLight(0x4a7a96, 0.9));
+const l1 = new THREE.PointLight(0x27e6ff, 1.6, 20); l1.position.set(3, 3, 4); scene.add(l1);
+const l2 = new THREE.PointLight(0x2f7bff, 1.2, 20); l2.position.set(-4, -1, -3); scene.add(l2);
+const l3 = new THREE.PointLight(0xffffff, 0.5, 20); l3.position.set(0, 5, 0); scene.add(l3);
+
+/* ---------- model container ---------- */
+const root = new THREE.Group(); scene.add(root);
+const stage = new THREE.Group(); scene.add(stage);     // floor rings, beam, particles (do not rotate with the model)
+let parts = [];                  // { name, obj, home, ex, meshes, info }
+let modelName = "ARC DRIVE CORE · REFERENCE MODEL";
+let isReference = true;
+const HOLO = 0x27e6ff;
+
+function holoMat(color, o = {}) {
+  return new THREE.MeshStandardMaterial({
+    color, metalness: o.metal ?? 0.6, roughness: o.rough ?? 0.38, transparent: true, opacity: o.op ?? 0.92,
+    emissive: o.em ?? 0x063a52, emissiveIntensity: o.ei ?? 0.55, side: o.side ?? THREE.FrontSide
+  });
+}
+function edgeOf(mesh, color = HOLO, op = 0.55) {
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 28), new THREE.LineBasicMaterial({ color, transparent: true, opacity: op }));
+  mesh.add(e); mesh.userData.edge = e; return e;
+}
+function mesh(geo, color, o) { const m = new THREE.Mesh(geo, holoMat(color, o)); m.userData.baseOp = m.material.opacity; edgeOf(m); return m; }
+
+function addPart(name, group, home, ex, info) {
+  group.position.copy(home);
+  const meshes = [];
+  group.traverse(o => { if (o.isMesh) { o.userData.part = null; meshes.push(o); } });
+  const p = { name, obj: group, home: home.clone(), ex: ex.clone(), meshes, info };
+  meshes.forEach(m => { m.userData.part = p; m.userData.baseEm = m.material.emissive.clone(); m.userData.baseEi = m.material.emissiveIntensity; });
+  root.add(group); parts.push(p);
+  return p;
+}
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+
+/* ---------- the reference model: an arc drive core, built from real, separate components ---------- */
+function buildReference() {
+  clearModel();
+  modelName = "ARC DRIVE CORE · REFERENCE MODEL"; isReference = true;
+  const steel = 0x5b7482, dark = 0x24313a, cyan = 0x27e6ff, gold = 0xc9a24a, copper = 0xb86b3c;
+
+  let g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.14, 48), steel));
+  addPart("Base Plate", g, V(0, -0.95, 0), V(0, -1.1, 0), {
+    dim: "Ø 104 mm × 5.6 mm", mat: "Titanium alloy Ti-6Al-4V, brushed", spec: "Mounting plate with 8 fastening points and a central power feed-through. Rated for 40 N·m torque on the mounts.", status: "NOMINAL" });
+
+  g = new THREE.Group();
+  for (let i = 0; i < 14; i++) {
+    const f = mesh(new THREE.BoxGeometry(1.9, 0.18, 0.045), dark); f.rotation.y = i * Math.PI / 14; f.position.y = -0.18 + (i % 2) * 0.0; g.add(f);
+  }
+  addPart("Heat Sink", g, V(0, -1.12, 0), V(0, -2.1, 0), {
+    dim: "76 mm across × 7 mm fins", mat: "Anodised aluminium 6063", spec: "14 radial fins. Passive cooling for up to 180 W of continuous thermal load.", status: "NOMINAL" });
+
+  g = new THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    const c = mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.25, 16), copper); c.rotation.z = Math.PI / 2; c.rotation.y = i * Math.PI / 2; c.position.set(Math.cos(i * Math.PI / 2) * 0.62, 0, -Math.sin(i * Math.PI / 2) * 0.62); g.add(c);
+  }
+  addPart("Power Conduits", g, V(0, -0.7, 0), V(0, -0.75, 0), {
+    dim: "4 × Ø 5.6 mm × 50 mm", mat: "Oxygen-free copper with ceramic sleeve", spec: "Four feed lines that carry the core output to the coil stack. Peak current 85 A.", status: "NOMINAL" });
+
+  g = new THREE.Group();
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4, m = mesh(new THREE.BoxGeometry(0.26, 0.5, 0.2), gold, { em: 0x3a2a05 });
+    m.position.set(Math.cos(a) * 0.86, 0, Math.sin(a) * 0.86); m.rotation.y = -a; g.add(m);
+  }
+  addPart("Magnet Array", g, V(0, -0.42, 0), V(0, -0.2, 0), {
+    dim: "8 × 10 × 20 × 8 mm", mat: "Neodymium N52, nickel coated", spec: "Eight magnets that shape the field around the core. Field strength 1.4 T at the pole face.", status: "NOMINAL" });
+
+  g = new THREE.Group();
+  for (let i = 0; i < 3; i++) { const t = mesh(new THREE.TorusGeometry(0.66, 0.07, 14, 56), copper, { metal: 0.9, rough: 0.25 }); t.rotation.x = Math.PI / 2; t.position.y = (i - 1) * 0.3; g.add(t); }
+  addPart("Coil Rings", g, V(0, 0.12, 0), V(0, 0.55, 0), {
+    dim: "3 × Ø 53 mm, wire 2.8 mm", mat: "Copper wire on a ceramic former", spec: "Three induction rings. They turn the core's energy into the output current. 240 turns each.", status: "NOMINAL" });
+
+  g = new THREE.Group();
+  const core = mesh(new THREE.CylinderGeometry(0.34, 0.34, 1.15, 36), cyan, { em: 0x27e6ff, ei: 1.5, op: 0.95 });
+  g.add(core);
+  addPart("Palladium Core", g, V(0, 0.05, 0), V(0, 1.05, 0), {
+    dim: "Ø 27 mm × 92 mm", mat: "Palladium cell with a glass-ceramic jacket", spec: "The energy source of the assembly, shown as a glowing cylinder. Surface temperature in normal running: 62 °C.", status: "ACTIVE" });
+
+  g = new THREE.Group();
+  const shell = mesh(new THREE.CylinderGeometry(0.98, 0.98, 1.5, 48, 1, true), 0x7fd8ff, { op: 0.16, side: THREE.DoubleSide, em: 0x0a4560, ei: 0.4 });
+  g.add(shell);
+  addPart("Containment Shell", g, V(0, 0.05, 0), V(0, 1.65, 0), {
+    dim: "Ø 78 mm × 120 mm, wall 3 mm", mat: "Borosilicate glass with a shielding layer", spec: "Keeps the core isolated and lets you see inside the assembly. Pressure rating 6 bar.", status: "NOMINAL" });
+
+  g = new THREE.Group();
+  g.add(mesh(new THREE.BoxGeometry(0.95, 0.07, 0.55), 0x1b6a4b, { em: 0x053020 }));
+  for (let i = 0; i < 5; i++) { const c = mesh(new THREE.BoxGeometry(0.14, 0.05, 0.1), 0x151c20); c.position.set(-0.32 + i * 0.16, 0.06, (i % 2) * 0.14 - 0.07); g.add(c); }
+  addPart("Control Board", g, V(0, 0.98, 0), V(0, 2.45, 0), {
+    dim: "76 × 44 × 1.6 mm", mat: "FR-4 board, 6 layers", spec: "Regulates the core. Monitors temperature, field and current 1000 times a second.", status: "NOMINAL" });
+
+  g = new THREE.Group();
+  const ring = mesh(new THREE.TorusGeometry(1.1, 0.085, 14, 64), steel); ring.rotation.x = Math.PI / 2; g.add(ring);
+  addPart("Housing Ring", g, V(0, 0.82, 0), V(0, 3.0, 0), {
+    dim: "Ø 88 mm, section 6.8 mm", mat: "Stainless steel 316L", spec: "Outer clamp ring that holds the shell and the cap under compression.", status: "NOMINAL" });
+
+  g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(0.95, 1.0, 0.12, 48), steel));
+  const knob = mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.18, 24), dark); knob.position.y = 0.14; g.add(knob);
+  addPart("Top Cap", g, V(0, 1.2, 0), V(0, 3.9, 0), {
+    dim: "Ø 80 mm × 9.6 mm", mat: "Titanium alloy, bead blasted", spec: "Seals the top. The knob is the service port for the sensor cable.", status: "NOMINAL" });
+
+  fitModel(); layoutDone();
+}
+
+function clearModel() {
+  parts.forEach(p => {
+    root.remove(p.obj);
+    p.obj.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose && m.dispose()); });
+  });
+  parts = []; selected = null; hideSheet(); clearLabels();
+}
+function fitModel() { root.rotation.set(0, 0, 0); }
+function layoutDone() { exAmt = 0; exTarget = 0; applyExplode(); }
+
+/* ---------- stage: floor rings, scanning beam, particles ---------- */
+const rings = [];
+for (let i = 0; i < 3; i++) {
+  const r = new THREE.Mesh(new THREE.TorusGeometry(1.6 + i * 0.42, 0.012, 8, 120), new THREE.MeshBasicMaterial({ color: i === 1 ? 0x2f7bff : HOLO, transparent: true, opacity: 0.55 - i * 0.1 }));
+  r.rotation.x = Math.PI / 2; r.position.y = -1.55; stage.add(r); rings.push(r);
+}
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 0.03, 64, 1, true), new THREE.MeshBasicMaterial({ color: HOLO, transparent: true, opacity: 0.0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+const beamDisc = new THREE.Mesh(new THREE.CircleGeometry(1.75, 64), new THREE.MeshBasicMaterial({ color: HOLO, transparent: true, opacity: 0.0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+beamDisc.rotation.x = -Math.PI / 2; beam.add(beamDisc);
+stage.add(beam);
+const PN = 260;
+const pg = new THREE.BufferGeometry(); const ppos = new Float32Array(PN * 3);
+for (let i = 0; i < PN; i++) { const a = Math.random() * 6.283, r = 0.8 + Math.random() * 2.2; ppos[i * 3] = Math.cos(a) * r; ppos[i * 3 + 1] = -1.6 + Math.random() * 4; ppos[i * 3 + 2] = Math.sin(a) * r; }
+pg.setAttribute("position", new THREE.BufferAttribute(ppos, 3));
+const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: HOLO, size: 0.035, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
+stage.add(pts);
+
+/* ---------- camera: one finger turns, two fingers zoom and move ---------- */
+let theta = 0.6, phi = 1.25, dist = 6.6, baseDist = 6.6, zoom = 1;
+const target = V(0, 0.1, 0), targetHome = V(0, 0.1, 0);
+function placeCamera() {
+  const d = baseDist * zoom;
+  camera.position.set(target.x + d * Math.sin(phi) * Math.sin(theta), target.y + d * Math.cos(phi), target.z + d * Math.sin(phi) * Math.cos(theta));
+  camera.lookAt(target);
+}
+const ptrs = new Map();
+let down = null, lastPinch = 0, lastMid = null;
+const cv = $("gl");
+cv.addEventListener("pointerdown", e => {
+  cv.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 1) down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
+  else { down = null; const [a, b] = [...ptrs.values()]; lastPinch = Math.hypot(a.x - b.x, a.y - b.y); lastMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+  userTouched = performance.now();
+});
+cv.addEventListener("pointermove", e => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  userTouched = performance.now();
+  if (ptrs.size === 1) {
+    if (down) down.moved += Math.abs(dx) + Math.abs(dy);
+    theta -= dx * 0.0085; phi = Math.max(0.25, Math.min(Math.PI - 0.25, phi - dy * 0.0085));
+  } else if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y), mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    if (lastPinch > 0) zoom = Math.max(0.35, Math.min(2.2, zoom * (lastPinch / d)));
+    if (lastMid) {
+      const k = baseDist * zoom * 0.0016, right = V().setFromMatrixColumn(camera.matrixWorld, 0), up = V().setFromMatrixColumn(camera.matrixWorld, 1);
+      target.addScaledVector(right, -(mid.x - lastMid.x) * k).addScaledVector(up, (mid.y - lastMid.y) * k);
+      target.x = Math.max(-3, Math.min(3, target.x)); target.y = Math.max(-3, Math.min(3, target.y)); target.z = Math.max(-3, Math.min(3, target.z));
+    }
+    lastPinch = d; lastMid = mid;
+  }
+});
+function up(e) {
+  const had = ptrs.delete(e.pointerId);
+  if (had && down && ptrs.size === 0 && down.moved < 10 && performance.now() - down.t < 350) pick(e.clientX, e.clientY);
+  if (ptrs.size < 2) { lastPinch = 0; lastMid = null; }
+  if (ptrs.size === 0) down = null;
+}
+cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+cv.addEventListener("wheel", e => { zoom = Math.max(0.35, Math.min(2.2, zoom * (1 + e.deltaY * 0.001))); e.preventDefault(); }, { passive: false });
+
+/* ---------- picking and the component sheet ---------- */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let selected = null;
+function pick(x, y) {
+  ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const all = []; parts.forEach(p => p.meshes.forEach(m => { if (m.visible && p.obj.visible) all.push(m); }));
+  const hit = ray.intersectObjects(all, false)[0];
+  if (hit && hit.object.userData.part) choose(hit.object.userData.part); else if (selected) { select(null); }
+}
+function choose(p) { select(p); }
+function select(p) {
+  selected = p;
+  parts.forEach(q => q.meshes.forEach(m => {
+    m.material.emissive.copy(m.userData.baseEm); m.material.emissiveIntensity = m.userData.baseEi;
+    m.material.opacity = (!p || q === p) ? m.userData.baseOp * (insideOn && q.hideInside ? 0.12 : 1) : Math.min(m.userData.baseOp, 0.35) * (insideOn && q.hideInside ? 0.5 : 1);
+  }));
+  if (!p) { hideSheet(); if (state === "ANALYSING") setState(exTarget ? "EXPLODED" : "IDLE"); return; }
+  $("pName").textContent = p.name.toUpperCase();
+  const st = $("pSt"); st.textContent = p.info.status; st.style.color = st.style.borderColor = p.info.status === "ACTIVE" ? "var(--c)" : p.info.status === "LOADED" ? "var(--warn)" : "var(--ok)";
+  $("pDim").textContent = p.info.dim; $("pMat").textContent = p.info.mat; $("pSpec").textContent = p.info.spec;
+  $("ai").textContent = p.aiText || "Tap ANALYSE to ask Vision.";
+  const sh = $("sheet"); sh.classList.add("open"); sh.classList.remove("peek");
+  if (state === "IDLE" || state === "EXPLODED") setState("ANALYSING");
+  showLabelFor(p);
+}
+function hideSheet() { $("sheet").classList.remove("open"); $("sheet").classList.remove("peek"); clearLabels(); }
+$("bCl").onclick = () => select(null);
+$("grip").onclick = () => { const s = $("sheet"); if (s.classList.contains("peek")) { s.classList.remove("peek"); s.classList.add("open"); } else { s.classList.remove("open"); s.classList.add("peek"); } };
+
+/* ---------- floating data labels (ANALYSING) ---------- */
+let labels = [];
+function clearLabels() { $("labels").innerHTML = ""; labels = []; }
+function addLabel(p, text) {
+  const d = document.createElement("div"); d.className = "lab"; d.textContent = text; $("labels").appendChild(d); labels.push({ p, d });
+}
+function showLabelFor(p) { clearLabels(); addLabel(p, p.name.toUpperCase() + " · " + p.info.dim.split(",")[0]); }
+function showAllLabels() { clearLabels(); parts.forEach(p => addLabel(p, p.name.toUpperCase())); }
+const tmp = V();
+function updateLabels() {
+  for (const l of labels) {
+    l.p.obj.getWorldPosition(tmp);
+    tmp.project(camera);
+    const vis = tmp.z < 1 && l.p.obj.visible;
+    l.d.style.display = vis ? "block" : "none";
+    if (vis) { l.d.style.left = ((tmp.x * 0.5 + 0.5) * innerWidth) + "px"; l.d.style.top = ((-tmp.y * 0.5 + 0.5) * innerHeight) + "px"; }
+  }
+}
+
+/* ---------- states: IDLE, SCANNING, ANALYSING, PROCESSING, EXPLODED, ASSEMBLING ---------- */
+let state = "IDLE", scanT = -1, autoRot = true, userTouched = 0, wire = false, insideOn = false;
+let exAmt = 0, exTarget = 0;
+function setState(s) {
+  state = s;
+  $("tAi").textContent = "AI · " + s;
+  const c = $("cAi"); c.classList.toggle("busy", s === "SCANNING" || s === "PROCESSING" || s === "ASSEMBLING"); c.classList.toggle("on", s === "ANALYSING" || s === "EXPLODED");
+}
+function applyExplode() {
+  const k = exAmt * exAmt * (3 - 2 * exAmt);
+  parts.forEach(p => p.obj.position.copy(p.home).addScaledVector(p.ex, k));
+}
+function explode() { exTarget = 1; setState("EXPLODED"); note("EXPLODED VIEW"); }
+function assemble() { exTarget = 0; setState("ASSEMBLING"); note("ASSEMBLING"); }
+function startScan() {
+  if (scanT >= 0) return;
+  scanT = 0; setState("SCANNING"); note("SCANNING STRUCTURE", 2500);
+}
+function finishScan() {
+  scanT = -1; beam.material.opacity = 0; beamDisc.material.opacity = 0;
+  showAllLabels(); setState("ANALYSING");
+  note("SCAN COMPLETE · " + parts.length + " COMPONENTS", 3500);
+  askAi("Give a short engineering summary of this assembly and what each main component does.", "the whole assembly");
+}
+function resetAll() {
+  select(null); clearLabels(); scanT = -1; beam.material.opacity = 0; beamDisc.material.opacity = 0;
+  theta = 0.6; phi = 1.25; zoom = 1; target.copy(targetHome); root.rotation.set(0, 0, 0);
+  exTarget = 0; exAmt = 0; applyExplode(); autoRot = true; $("bRot").classList.add("on");
+  setWire(false); setInside(false); setState("IDLE"); note("VIEW RESET");
+}
+function setWire(on) {
+  wire = on; $("bWire").classList.toggle("on", on);
+  parts.forEach(p => p.meshes.forEach(m => { m.material.wireframe = on; if (m.userData.edge) m.userData.edge.visible = !on; }));
+}
+function setInside(on) {
+  insideOn = on; $("bIn").classList.toggle("on", on);
+  parts.forEach(p => { if (p.hideInside) p.meshes.forEach(m => { m.material.opacity = on ? Math.min(0.12, m.userData.baseOp) : m.userData.baseOp; }); });
+  note(on ? "INTERNAL COMPONENTS" : "FULL VIEW");
+}
+
+/* ---------- dock buttons ---------- */
+$("bRot").onclick = () => { autoRot = !autoRot; $("bRot").classList.toggle("on", autoRot); note(autoRot ? "AUTO ROTATE ON" : "AUTO ROTATE OFF"); };
+$("bScan").onclick = startScan;
+$("bEx").onclick = explode;
+$("bAs").onclick = assemble;
+$("bRes").onclick = resetAll;
+$("bWire").onclick = () => { setWire(!wire); note(wire ? "WIREFRAME" : "SOLID"); };
+$("bIn").onclick = () => setInside(!insideOn);
+
+/* ---------- Vision AI: the real assistant, through the app. Nothing here is a fake reply. ---------- */
+let waitingFor = null;       // the component whose analysis we asked for, or "all"
+function askAi(question, subject, forPart) {
+  const b = B();
+  if (!b || !b.ask) {
+    const t = "AI link offline. Open this screen from the Vision app to get real analysis.";
+    if (forPart) { forPart.aiText = t; if (selected === forPart) $("ai").textContent = t; }
+    note(t, 4500); return;
+  }
+  waitingFor = forPart || "all";
+  const prev = state; prevState = prev === "PROCESSING" ? prevState : prev;
+  setState("PROCESSING");
+  if (forPart && selected === forPart) $("ai").textContent = "Vision is analysing…";
+  try { b.ask(question, subject + (isReference ? " (a reference engineering model of an arc drive core: " + parts.map(p => p.name).join(", ") + ")" : " (a loaded 3D model named " + modelName + ")")); } catch (e) { waitingFor = null; setState(prevState || "IDLE"); }
+}
+let prevState = "IDLE";
+window.onAnswer = text => {
+  const t = String(text);
+  if (waitingFor && waitingFor !== "all") { waitingFor.aiText = t; if (selected === waitingFor) $("ai").textContent = t; }
+  else { note(t.length > 160 ? t.slice(0, 157) + "…" : t, 7000); if (selected) { selected.aiText = t; $("ai").textContent = t; } }
+  waitingFor = null;
+  setState(exTarget ? "EXPLODED" : (labels.length ? "ANALYSING" : "IDLE"));
+};
+window.onScanError = t => { note(String(t), 5000); if (state === "PROCESSING") setState("IDLE"); };
+$("bAn").onclick = () => {
+  if (selected) askAi("Analyse this component: its purpose, how it can fail and what to inspect.", selected.name, selected);
+  else askAi("Give a short engineering analysis of this assembly.", "the whole assembly");
+};
+
+/* ---------- voice, through the existing Vision voice system ---------- */
+function setLink() {
+  const on = !!B();
+  $("cLink").classList.toggle("on", on); $("tLink").textContent = on ? "VISION LINK · CONNECTED" : "VISION LINK · STANDALONE";
+}
+$("bMic").onclick = () => { const b = B(); if (b && b.voice) b.voice(); else note("Voice needs the Vision app", 3500); };
+window.onVoiceState = on => { $("bMic").classList.toggle("on", !!on); if (on) note("LISTENING · SAY: ROTATE, EXPLODE, SCAN, ANALYSE", 4500); };
+const has = (t, ...w) => w.some(x => new RegExp("\\b" + x + "\\b").test(t));
+window.onVoice = text => {
+  let t = String(text).toLowerCase().replace(/\b(hey|hi|ok|okay)?\s*vision\b[,.]?/g, "").trim();
+  note("Heard: " + t, 2500);
+  const named = parts.find(p => t.includes(p.name.toLowerCase()));
+  if (has(t, "stop rotating", "stop rotation")) { autoRot = false; $("bRot").classList.remove("on"); return; }
+  if (has(t, "rotate", "spin")) { autoRot = true; $("bRot").classList.add("on"); note("AUTO ROTATE ON"); return; }
+  if (has(t, "reassemble", "assemble", "put it back", "put back") || t.includes("put it together")) return assemble();
+  if (has(t, "explode", "exploded") || t.includes("take apart") || t.includes("separate")) return explode();
+  if (t.includes("internal") || t.includes("inside") || t.includes("inner")) return setInside(true);
+  if (t.includes("full view") || t.includes("hide internal")) return setInside(false);
+  if (has(t, "scan", "scanning")) return startScan();
+  if (has(t, "reset")) return resetAll();
+  if (has(t, "wireframe")) return setWire(true);
+  if (has(t, "solid")) return setWire(false);
+  if (t.includes("zoom in")) { zoom = Math.max(0.35, zoom / 1.3); return; }
+  if (t.includes("zoom out")) { zoom = Math.min(2.2, zoom * 1.3); return; }
+  if (/\banaly[sz]e\b/.test(t)) { if (named) select(named); return $("bAn").onclick(); }
+  if (named) select(named);
+  askAi(t, selected ? selected.name : "the model", selected || null);   // anything else is a real question for Vision
+};
+
+/* ---------- GLB / GLTF models ---------- */
+async function loadGLTFLib() {
+  if (THREE.GLTFLoader) return true;
+  const urls = ["GLTFLoader.js", "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js", "https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js"];
+  for (const u of urls) {
+    if (THREE.GLTFLoader) break;
+    await new Promise(res => { const s = document.createElement("script"); s.src = u; s.onload = s.onerror = res; document.head.appendChild(s); setTimeout(res, 12000); });
+  }
+  return !!THREE.GLTFLoader;
+}
+async function useGLTF(gltf, name) {
+  const scn = gltf.scene || gltf.scenes[0];
+  const box = new THREE.Box3().setFromObject(scn), size = box.getSize(V()), ctr = box.getCenter(V());
+  const k = 2.1 / Math.max(size.x, size.y, size.z, 1e-6);
+  clearModel(); isReference = false;
+  modelName = (name || "LOADED MODEL").toUpperCase();
+  $("mname").textContent = modelName;
+  const meshes = []; scn.traverse(o => { if (o.isMesh) meshes.push(o); });
+  const limited = meshes.slice(0, 80);
+  limited.forEach((m, i) => {
+    const bb = new THREE.Box3().setFromObject(m), sz = bb.getSize(V()), c = bb.getCenter(V());
+    const g = new THREE.Group();
+    const geo = m.geometry.clone(); geo.applyMatrix4(m.matrixWorld); geo.translate(-c.x, -c.y, -c.z);
+    const src = Array.isArray(m.material) ? m.material[0] : m.material;
+    const mat = new THREE.MeshStandardMaterial({ color: src && src.color ? src.color.clone() : 0x7fb4c8, metalness: 0.5, roughness: 0.5, transparent: true, opacity: 0.95, emissive: 0x062a3a, emissiveIntensity: 0.35 });
+    const mm = new THREE.Mesh(geo, mat); mm.userData.baseOp = 0.95; edgeOf(mm, HOLO, 0.4); g.add(mm); g.scale.setScalar(k);
+    const home = c.clone().sub(ctr).multiplyScalar(k);
+    const dir = home.clone(); if (dir.length() < 1e-4) dir.set(0, 1, 0); dir.normalize().multiplyScalar(1.1);
+    const nm = (m.name || (src && src.name) || "Part " + (i + 1)).replace(/[_\-.]+/g, " ").trim();
+    addPart(nm, g, home, dir, {
+      dim: sz.x.toFixed(2) + " × " + sz.y.toFixed(2) + " × " + sz.z.toFixed(2) + " model units",
+      mat: (src && src.name ? src.name : "Material not named in the file") + (src && src.color ? " · #" + src.color.getHexString() : ""),
+      spec: "Taken from the loaded file: " + (m.geometry.attributes.position ? m.geometry.attributes.position.count : 0) + " vertices. The file carries no engineering data, so ask Vision for analysis.",
+      status: "LOADED" });
+  });
+  layoutDone(); resetAll();
+  note("LOADED " + parts.length + " COMPONENTS" + (meshes.length > 80 ? " (first 80 of " + meshes.length + ")" : ""), 4500);
+}
+async function loadModel(buf, name) {
+  if (!(await loadGLTFLib())) { note("GLTF loader could not load. Add GLTFLoader.js next to engineering.html or check the connection.", 6000); return; }
+  try { new THREE.GLTFLoader().parse(buf, "", g => useGLTF(g, name), e => note("Could not read that model", 5000)); } catch (e) { note("Could not read that model", 5000); }
+}
+$("bLoad").onclick = () => { $("url").style.display = "flex"; };
+$("uNo").onclick = () => { $("url").style.display = "none"; };
+$("uFile").onclick = () => $("fileIn").click();
+$("fileIn").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; $("url").style.display = "none";
+  loadModel(await f.arrayBuffer(), f.name.replace(/\.[^.]+$/, ""));
+};
+$("uGo").onclick = async () => {
+  const u = $("urlIn").value.trim(); $("url").style.display = "none"; if (!/^https:\/\//i.test(u)) { note("Use a https:// link to a .glb file", 4000); return; }
+  try { note("DOWNLOADING MODEL…", 4000); const r = await fetch(u); if (!r.ok) throw 0; loadModel(await r.arrayBuffer(), u.split("/").pop().replace(/\.[^.]+$/, "")); }
+  catch (e) { note("Could not download that link (the server may block it)", 5000); }
+};
+
+/* ---------- main loop, with automatic quality drop on slow phones ---------- */
+let last = performance.now(), slow = 0, frames = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (document.hidden) { last = now; return; }
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  frames++;
+  if (!LOW) { if (dt > 0.034) slow++; else slow = Math.max(0, slow - 1); if (slow > 50) { LOW = true; pr = 1; renderer.setPixelRatio(1); resize(); pts.visible = false; note("PERFORMANCE MODE", 2500); } }
+  const t = now / 1000;
+  // idle rotation pauses while the user is touching
+  if (autoRot && now - userTouched > 900 && state !== "SCANNING") root.rotation.y += dt * (state === "PROCESSING" ? 0.9 : 0.28);
+  // exploded / assembling
+  const dir = Math.sign(exTarget - exAmt);
+  if (dir) { exAmt = Math.max(0, Math.min(1, exAmt + dir * dt * 0.9)); applyExplode(); if (exAmt === exTarget) { if (state === "ASSEMBLING") setState(labels.length ? "ANALYSING" : "IDLE"); } }
+  // rings
+  const spin = state === "PROCESSING" ? 3.2 : state === "SCANNING" ? 1.6 : 0.4;
+  rings.forEach((r, i) => { r.rotation.z += dt * spin * (i % 2 ? -1 : 1) * (1 + i * 0.3); r.material.opacity = (0.5 - i * 0.1) * (0.8 + 0.2 * Math.sin(t * 2 + i)); });
+  if (state === "PROCESSING") rings.forEach((r, i) => { r.position.y = -1.55 + Math.sin(t * 3 + i) * 0.5 + 0.5; });
+  else rings.forEach(r => { r.position.y += (-1.55 - r.position.y) * Math.min(1, dt * 5); });
+  // scanning beam
+  if (scanT >= 0) {
+    scanT += dt / 4.2;
+    const y = -1.4 + Math.min(1, scanT) * 3.2;
+    beam.position.y = y; beam.material.opacity = 0.35; beamDisc.material.opacity = 0.14;
+    parts.forEach(p => {
+      const dy = Math.abs(p.obj.getWorldPosition(tmp).y - y);
+      const hot = Math.max(0, 1 - dy / 0.5);
+      p.meshes.forEach(m => { if (p !== selected) { m.material.emissive.setHex(0x27e6ff); m.material.emissiveIntensity = m.userData.baseEi + hot * 1.4; } });
+    });
+    if (scanT >= 1.08) { parts.forEach(p => p.meshes.forEach(m => { m.material.emissive.copy(m.userData.baseEm); m.material.emissiveIntensity = m.userData.baseEi; })); finishScan(); }
+  }
+  // selected pulse
+  if (selected) selected.meshes.forEach(m => { m.material.emissive.setHex(0x27e6ff); m.material.emissiveIntensity = 0.9 + 0.5 * Math.sin(t * 4); });
+  // particles drift up
+  if (pts.visible) { const a = pg.attributes.position; for (let i = 0; i < PN; i++) { let y = a.getY(i) + dt * 0.12; if (y > 2.4) y = -1.6; a.setY(i, y); } a.needsUpdate = true; }
+  placeCamera();
+  if (labels.length) updateLabels();
+  renderer.render(scene, camera);
+}
+
+/* ---------- start ---------- */
+resize();
+buildReference();
+parts.forEach(p => { if (["Containment Shell", "Top Cap", "Housing Ring"].includes(p.name)) p.hideInside = true; });
+setLink(); setTimeout(setLink, 800);
+$("mname").textContent = modelName;
+setState("IDLE");
+$("load").style.display = "none";
+requestAnimationFrame(frame);
+note("DRAG TO TURN · PINCH TO ZOOM · TAP A COMPONENT", 4500);
+document.addEventListener("contextmenu", e => e.preventDefault());
+</script>
+<script>(function(){var b;function show(m){try{if(!b){b=document.createElement("div");b.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:99999;background:rgba(120,0,0,.92);color:#fff;font:11px monospace;padding:6px 8px;max-height:30vh;overflow:auto;white-space:pre-wrap";b.onclick=function(){b.remove();b=null};document.body.appendChild(b)}b.textContent+=m+"\n"}catch(e){}}
+window.addEventListener("error",function(e){show("ERR "+e.message+" @"+(e.lineno||"")+":"+(e.colno||""))});window.addEventListener("unhandledrejection",function(e){show("PROMISE "+(e.reason&&e.reason.message||e.reason))});})();</script></body>
+</html>
