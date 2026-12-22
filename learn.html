@@ -1,0 +1,1067 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>VISION Hologram Learning</title>
+<style>
+:root{--c:#00e5ff;--bg:#03090f;--g:rgba(10,26,38,.72);--st:rgba(0,229,255,.28);--tx:#d6eaf3;--dim:#7fa0b2}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:13px system-ui,Roboto,sans-serif;overflow:hidden;touch-action:none}
+canvas#stage{position:fixed;inset:0;width:100%;height:100%;display:block}
+#bgfx{position:fixed;inset:0;background:radial-gradient(ellipse at 40% 45%,rgba(0,120,160,.28),transparent 62%),linear-gradient(#03090f,#061520);z-index:-1}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#labels div{position:absolute;transform:translate(-50%,-120%);background:rgba(3,14,22,.78);border:1px solid var(--st);color:var(--c);padding:2px 6px;border-radius:6px;font-size:10px;white-space:nowrap}
+.glass{background:var(--g);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--st);border-radius:14px}
+#top{position:fixed;left:0;right:0;top:0;padding:6px 56px 6px 8px;display:flex;align-items:center;gap:8px;z-index:5}
+#brand{font-weight:800;letter-spacing:.14em;color:var(--c);font-size:12px;white-space:nowrap}
+#brand b{color:#fff;font-weight:600}
+#nav{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;flex:1;touch-action:pan-x}
+#nav::-webkit-scrollbar,#models::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border:1px solid var(--st);background:rgba(8,24,36,.8);color:var(--tx);padding:7px 11px;border-radius:20px;font-size:11px;cursor:pointer;white-space:nowrap}
+.chip.on{background:var(--c);color:#02121a;font-weight:700;border-color:var(--c)}
+#panel{position:fixed;top:46px;right:8px;bottom:112px;width:min(350px,44vw);z-index:4;display:flex;flex-direction:column;overflow:hidden}
+#ptabs{display:flex;border-bottom:1px solid var(--st)}
+#ptabs button{flex:1;background:none;border:0;color:var(--dim);padding:10px 4px;font-size:10px;letter-spacing:.1em;font-weight:700}
+#ptabs button.on{color:var(--c);box-shadow:inset 0 -2px var(--c)}
+#pbody{flex:1;overflow-y:auto;padding:10px;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+#bottom{position:fixed;left:8px;right:8px;bottom:8px;z-index:5;display:flex;flex-direction:column;gap:6px}
+#models{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
+#tools{display:flex;gap:7px;align-items:center;overflow-x:auto;padding:7px 9px;touch-action:pan-x;scrollbar-width:none}
+#tools label{font-size:10px;color:var(--dim);display:flex;align-items:center;gap:5px;white-space:nowrap}
+#tools input[type=range]{width:90px}
+input[type=range]{accent-color:var(--c)}
+h3{margin:2px 0 6px;font-size:14px;color:#fff}
+.sub{color:var(--dim);font-size:11px;margin-bottom:8px}
+.box{border:1px solid var(--st);border-radius:10px;padding:8px;margin:8px 0;background:rgba(0,0,0,.22)}
+.ro{color:var(--c);font-size:12px;line-height:1.5}
+.row{display:flex;align-items:center;gap:8px;margin:6px 0}.row span{flex:0 0 108px;font-size:11px;color:var(--dim)}.row input{flex:1}.row b{flex:0 0 52px;text-align:right;color:var(--c);font-size:11px}
+.btn{border:1px solid var(--c);background:rgba(0,229,255,.1);color:var(--c);padding:8px 11px;border-radius:10px;font-size:11px;font-weight:700;margin:3px 3px 3px 0}
+.btn.sm{padding:6px 9px}
+.msg{margin:6px 0;padding:8px 10px;border-radius:10px;line-height:1.5;font-size:12px;word-break:break-word}
+.me{background:rgba(0,229,255,.14);margin-left:22px}.ai{background:rgba(255,255,255,.06);margin-right:10px}
+.tag{font-size:9px;letter-spacing:.1em;color:var(--dim);margin-top:4px}
+.ask{display:flex;gap:6px;margin-top:8px}
+.ask input[type=text]{flex:1;min-width:0;background:rgba(0,0,0,.35);border:1px solid var(--st);border-radius:10px;color:#fff;padding:9px;font-size:13px}
+.opt{display:block;width:100%;text-align:left;margin:5px 0;border:1px solid var(--st);background:rgba(8,24,36,.8);color:var(--tx);padding:9px;border-radius:10px;font-size:12px}
+.opt.ok{background:rgba(0,200,120,.25);border-color:#00c878}.opt.bad{background:rgba(255,70,90,.25);border-color:#ff465a}
+.bar{height:8px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden}.bar i{display:block;height:100%;background:var(--c)}
+#toast{position:fixed;left:50%;top:54px;transform:translateX(-50%);background:rgba(3,14,22,.92);border:1px solid var(--c);color:#fff;padding:8px 14px;border-radius:12px;z-index:9;font-size:12px;display:none;max-width:80vw}
+#fatal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;z-index:20;background:#03090f}
+@media (orientation:portrait){
+ #panel{top:auto;left:8px;right:8px;width:auto;bottom:112px;height:38vh}
+ #top{flex-wrap:wrap}
+}
+body.nopanel #panel{display:none}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head><body>
+<div id="bgfx"></div>
+<canvas id="stage"></canvas>
+<div id="labels"></div>
+<div id="top" class="glass" style="border-radius:0 0 14px 14px;border-top:0;left:0;right:0"><div id="brand">VISION <b>HOLOGRAM</b></div><div id="nav"></div></div>
+<div id="panel" class="glass"><div id="ptabs"></div><div id="pbody"></div></div>
+<div id="bottom"><div id="models"></div><div id="tools" class="glass"></div></div>
+<div id="toast"></div>
+<div id="fatal"><div><h3 style="color:var(--c)">The 3D engine could not load</h3><p class="sub">The hologram needs an internet connection the first time, to download the 3D library. Connect and reopen this screen.</p></div></div>
+<input type="file" id="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" style="display:none">
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const toast=(t,ms=2400)=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',ms)};
+window.onScanError=m=>toast(m,3500);
+
+/* ---------------- progress storage ---------------- */
+const KEY='vision_learn_v1';
+let PR={topics:{},level:'beginner',auto:true,mode:'auto',xp:0};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.topics)PR=Object.assign(PR,s)}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(PR))}catch(e){}};
+const topic=id=>PR.topics[id]||(PR.topics[id]={seen:0,last:0,scores:[],next:0});
+const DAY=864e5;
+
+/* ---------------- three.js setup ---------------- */
+const canvas=$('#stage');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.localClippingEnabled=true;
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(50,1,0.05,200);
+camera.position.set(0,1.5,8);
+const controls=new OrbitControls(camera,canvas);
+controls.enableDamping=true;controls.dampingFactor=.08;controls.autoRotateSpeed=1.6;controls.enablePan=true;
+scene.add(new THREE.HemisphereLight(0xbfefff,0x0a1a28,1.1));
+const key=new THREE.DirectionalLight(0xffffff,1.6);key.position.set(4,6,5);scene.add(key);
+const rim=new THREE.DirectionalLight(0x00cfff,1.0);rim.position.set(-5,2,-4);scene.add(rim);
+const floor=new THREE.Mesh(new THREE.RingGeometry(3.4,3.45,96),new THREE.MeshBasicMaterial({color:0x00e5ff,transparent:true,opacity:.35,side:THREE.DoubleSide}));
+floor.rotation.x=-Math.PI/2;scene.add(floor);
+const clipPlane=new THREE.Plane(new THREE.Vector3(-1,0,0),1000);
+const hl=new THREE.Box3Helper(new THREE.Box3(),0x00e5ff);hl.visible=false;scene.add(hl);
+
+const S={model:null,sel:null,labels:false,wire:false,explode:0,explodeT:0,section:1,sim:true,t:0,lab:'explorer',ptab:'info',mode:'auto'};
+
+/* ---------------- model infrastructure ---------------- */
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.42,metalness:.25},o));
+const GL=(c,op=.28)=>new THREE.MeshStandardMaterial({color:c,transparent:true,opacity:op,roughness:.15,metalness:.1,depthWrite:false});
+const mesh=(g,m)=>new THREE.Mesh(g,m);
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+function mk(id,name,lab,subject){return {id,name,lab,subject,group:new THREE.Group(),parts:[],controls:[],vals:{},facts:[],quiz:[],radius:3,noExplode:false,update(){},readout(){return''},summary:'',build(){}}}
+function P(m,obj,name,info,dir,parent){obj.userData.part=true;obj.userData.pname=name;obj.userData.info=info;obj.userData.base=obj.position.clone();obj.userData.dir=dir?dir.clone():null;m.parts.push(obj);(parent||m.group).add(obj);return obj}
+function setBase(o,x,y,z){o.userData.base.set(x,y,z)}
+function clear(m){m.parts.length=0;while(m.group.children.length){const c=m.group.children.pop();c.traverse(o=>{if(o.geometry)o.geometry.dispose()})}}
+function link(o,a,b){const dx=b.x-a.x,dy=b.y-a.y;o.userData.base.set((a.x+b.x)/2,(a.y+b.y)/2,o.userData.base.z);o.rotation.z=Math.atan2(-dx,dy);o.scale.y=Math.hypot(dx,dy)}
+function cylBetween(a,b,r,mat,seg=8){const d=b.clone().sub(a),len=d.length();const c=mesh(new THREE.CylinderGeometry(r,r,len,seg),mat);c.position.copy(a).addScaledVector(d,.5);c.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());return c}
+function finalize(m){
+  m.parts.forEach(p=>{if(!p.userData.dir){const b=p.userData.base;p.userData.dir=b.length()<1e-3?V(0,0,0):b.clone().normalize()}});
+  m.group.traverse(o=>{const ms=o.material?(Array.isArray(o.material)?o.material:[o.material]):[];ms.forEach(x=>{x.clippingPlanes=[clipPlane];x.side=THREE.DoubleSide;x.wireframe=S.wire;x.needsUpdate=true})});
+  buildLabels();
+}
+function selfmat(p){return p}
+
+/* ---------- ATOM ---------- */
+const ELN=['Hydrogen','Helium','Lithium','Beryllium','Boron','Carbon','Nitrogen','Oxygen','Fluorine','Neon','Sodium','Magnesium','Aluminium','Silicon','Phosphorus','Sulfur','Chlorine','Argon'];
+const SYM=['H','He','Li','Be','B','C','N','O','F','Ne','Na','Mg','Al','Si','P','S','Cl','Ar'];
+const ELM=[1,4,7,9,11,12,14,16,19,20,23,24,27,28,31,32,35,40];
+const shellsOf=z=>{const s=[];let r=z;for(const c of [2,8,8]){const t=Math.min(c,r);if(t>0)s.push(t);r-=t}return s};
+function atom(){
+  const m=mk('atom','Atom (Bohr model)','science','an atom, Bohr model');m.radius=3.4;m.vals={z:6};let rings=[];
+  m.controls=[{id:'z',label:'Atomic number Z',min:1,max:18,step:1,fmt:v=>v+' '+SYM[v-1]}];
+  m.summary='The Bohr model shows electrons in shells around a nucleus. It is a simplified teaching model: real electrons form probability clouds (orbitals).';
+  m.facts=['Protons (red) are positive, neutrons (grey) have no charge, electrons (blue) are negative.','Shell capacities in this model: 2, 8, 8 electrons.','The atomic number Z is the number of protons and decides the element.','Valence electrons in the outer shell decide how an atom bonds.'];
+  m.quiz=[{q:'How many electrons can the first shell hold?',o:['2','8','18'],a:0,w:'The first shell holds at most 2 electrons.'},{q:'What does the atomic number Z count?',o:['Neutrons','Protons','Protons plus neutrons'],a:1,w:'Z is the number of protons.'},{q:'Carbon (Z=6) has how many valence electrons?',o:['2','4','6'],a:1,w:'Carbon is 2 then 4, so 4 valence electrons.'},{q:'A neutral atom has equal numbers of...',o:['Protons and electrons','Protons and neutrons','Neutrons and electrons'],a:0,w:'Positive and negative charges cancel.'}];
+  m.build=()=>{clear(m);rings=[];const z=m.vals.z,A=ELM[z-1],n=A-z,sh=shellsOf(z);
+    const nuc=new THREE.Group();const R=.16*Math.cbrt(A)+.05;let pc=z,nc=n;
+    for(let i=0;i<A;i++){const y=1-2*(i+.5)/A,rr=Math.sqrt(1-y*y),th=i*2.399963;const k=R*Math.cbrt((i+.5)/A);
+      const isP=(i%2===0&&pc>0)||nc<=0;if(isP)pc--;else nc--;
+      const s=mesh(new THREE.SphereGeometry(.13,16,12),M(isP?0xff4a4a:0xb8c0c8,{emissive:isP?0x330000:0x111111}));s.position.set(Math.cos(th)*rr*k,y*k,Math.sin(th)*rr*k);nuc.add(s)}
+    P(m,nuc,`Nucleus (${z} protons, ${n} neutrons)`,`The nucleus holds ${z} protons and ${n} neutrons. It is tiny but holds almost all the mass of the atom.`,V(0,0,0));
+    sh.forEach((e,k)=>{const r=1.15+.8*k,g=new THREE.Group(),inner=new THREE.Group();
+      g.add(mesh(new THREE.TorusGeometry(r,.012,6,96),M(0x00e5ff,{emissive:0x006677})));
+      for(let i=0;i<e;i++){const a=i/e*Math.PI*2;const s=mesh(new THREE.SphereGeometry(.1,14,10),M(0x3d7bff,{emissive:0x0a2a80}));s.position.set(Math.cos(a)*r,Math.sin(a)*r,0);inner.add(s)}
+      g.add(inner);g.rotation.x=1.1+k*.35;g.rotation.y=k*.6;rings.push({inner,sp:1.6/Math.pow(r,1.3)});
+      P(m,g,`Electron shell ${k+1} (${e} electrons)`,`Shell ${k+1} holds ${e} electron${e>1?'s':''}. ${k===sh.length-1?'This is the outer (valence) shell, which decides how the atom bonds.':'Inner shells are filled and rarely take part in bonding.'}`,V(0,k*.9,0))});
+    finalize(m)};
+  m.update=dt=>{rings.forEach(r=>r.inner.rotation.z+=dt*r.sp)};
+  m.readout=()=>{const z=m.vals.z,sh=shellsOf(z);return `${ELN[z-1]} · Z=${z} · neutrons ${ELM[z-1]-z} · electrons ${z}<br>Shells: ${sh.join(' - ')} · valence electrons: ${sh[sh.length-1]}`};
+  return m}
+
+/* ---------- DNA ---------- */
+function dna(){
+  const m=mk('dna','DNA double helix','science','a DNA double helix (B-DNA)');m.radius=3.2;m.noExplode=false;
+  m.summary='B-DNA is a right-handed double helix: two sugar-phosphate backbones joined by base pairs (A-T and G-C).';
+  m.facts=['About 10.5 base pairs make one full turn of the helix.','The rise per base pair is about 0.34 nm, and the helix is about 2 nm wide.','A pairs with T using 2 hydrogen bonds, G pairs with C using 3.','The two grooves (major and minor) are where proteins read the code.'];
+  m.quiz=[{q:'Which base pairs with adenine in DNA?',o:['Guanine','Thymine','Cytosine'],a:1,w:'A pairs with T.'},{q:'About how many base pairs make one helical turn of B-DNA?',o:['3.4','10.5','20'],a:1,w:'About 10.5 base pairs per turn.'},{q:'How many hydrogen bonds join a G-C pair?',o:['2','3','4'],a:1,w:'G-C has 3, A-T has 2.'},{q:'About how wide is the DNA double helix?',o:['0.2 nm','2 nm','20 nm'],a:1,w:'Roughly 2 nm in diameter.'}];
+  m.build=()=>{clear(m);const N=24,R=.85,rise=.21,tw=2*Math.PI/10.5,off=2.65;const seq='ATGCGCATTAGCCGATCGTAACGT';const comp={A:'T',T:'A',G:'C',C:'G'};
+    const col={A:0xff5a5a,T:0xffd23f,G:0x3d7bff,C:0x2ee59d};const s1=new THREE.Group(),s2=new THREE.Group(),at=new THREE.Group(),gc=new THREE.Group();const bm=M(0xdfe9f0);
+    let p1=null,p2=null;
+    for(let i=0;i<N;i++){const y=(i-N/2)*rise,a=i*tw;const A1=V(Math.cos(a)*R,y,Math.sin(a)*R),A2=V(Math.cos(a+off)*R,y,Math.sin(a+off)*R);
+      const sp1=mesh(new THREE.SphereGeometry(.1,12,10),bm);sp1.position.copy(A1);s1.add(sp1);const sp2=mesh(new THREE.SphereGeometry(.1,12,10),bm);sp2.position.copy(A2);s2.add(sp2);
+      if(p1){s1.add(cylBetween(p1,A1,.035,bm));s2.add(cylBetween(p2,A2,.035,bm))}p1=A1;p2=A2;
+      const b=seq[i],c=comp[b],mid=A1.clone().lerp(A2,.5);const grp=(b==='A'||b==='T')?at:gc;
+      grp.add(cylBetween(A1.clone().lerp(A2,.07),mid,.05,M(col[b])));grp.add(cylBetween(mid,A2.clone().lerp(A1,.07),.05,M(col[c])))}
+    P(m,s1,'Sugar-phosphate backbone (strand 1)','One of the two backbones. Sugar and phosphate groups alternate and are joined by strong covalent bonds. The strands run in opposite directions (antiparallel).',V(1.2,0,0));
+    P(m,s2,'Sugar-phosphate backbone (strand 2)','The second backbone, running the opposite way to strand 1.',V(-1.2,0,0));
+    P(m,at,'Adenine-Thymine pairs','Adenine (red) pairs with thymine (yellow) by 2 hydrogen bonds.',V(0,0,1.2));
+    P(m,gc,'Guanine-Cytosine pairs','Guanine (blue) pairs with cytosine (green) by 3 hydrogen bonds, so G-C rich DNA is more stable.',V(0,0,-1.2));finalize(m)};
+  m.update=dt=>{m.group.rotation.y+=dt*.25};
+  m.readout=()=>'24 base pairs shown · 10.5 bp per turn · rise 0.34 nm per bp · diameter about 2 nm';
+  return m}
+
+/* ---------- CELL ---------- */
+function cell(){
+  const m=mk('cell','Animal cell','science','an animal cell and its organelles');m.radius=3;
+  m.summary='An animal cell with its main organelles. Move the section slider to cut the cell open.';
+  m.facts=['Mitochondria make most of the cell\'s ATP.','The nucleus stores DNA.','Ribosomes build proteins.','Lysosomes digest waste, and the Golgi apparatus packages proteins.'];
+  m.quiz=[{q:'Which organelle makes most of the cell\'s ATP?',o:['Nucleus','Mitochondrion','Golgi apparatus'],a:1,w:'Mitochondria are the powerhouses of the cell.'},{q:'Where is DNA stored in an animal cell?',o:['Nucleus','Lysosome','Ribosome'],a:0,w:'The nucleus holds the DNA.'},{q:'What do ribosomes make?',o:['Lipids','Proteins','Starch'],a:1,w:'Ribosomes assemble proteins.'},{q:'Which organelle digests waste material?',o:['Lysosome','Nucleolus','Membrane'],a:0,w:'Lysosomes contain digestive enzymes.'}];
+  m.build=()=>{clear(m);
+    P(m,mesh(new THREE.SphereGeometry(2.4,48,32),GL(0x58c8ff,.13)),'Cell membrane','A thin flexible layer of lipids and proteins that controls what enters and leaves the cell.',V(0,0,0));
+    const nu=new THREE.Group();nu.add(mesh(new THREE.SphereGeometry(.8,32,24),M(0x7a5cff,{transparent:true,opacity:.7})));const no=mesh(new THREE.SphereGeometry(.26,16,12),M(0xff7ad9));no.position.set(.15,.1,.2);nu.add(no);nu.position.set(.3,.2,0);
+    P(m,nu,'Nucleus','Holds the cell\'s DNA and controls gene activity. The pink nucleolus makes ribosome parts.');
+    [[-1.2,.9,.4],[1.1,-.9,.6],[-.5,-1.3,-.5],[1.3,.8,-.9]].forEach((p,i)=>{const g=new THREE.Group();const c=mesh(new THREE.CapsuleGeometry(.17,.5,6,12),M(0xff9a3d));c.rotation.z=i;g.add(c);g.position.set(...p);P(m,g,'Mitochondrion '+(i+1),'Makes ATP, the cell\'s energy currency, by aerobic respiration. Has its own small DNA.')});
+    const er=new THREE.Group();for(let i=0;i<3;i++){const t=mesh(new THREE.TorusGeometry(.95+i*.12,.06,8,40),M(0x32d7b0));t.rotation.x=1.3+i*.3;t.rotation.y=i*.7;er.add(t)}er.position.copy(nu.position);
+    P(m,er,'Endoplasmic reticulum','A network of membranes around the nucleus that folds proteins and makes lipids.');
+    const go=new THREE.Group();for(let i=0;i<4;i++){const s=mesh(new THREE.SphereGeometry(.45,20,12),M(0xffd23f));s.scale.set(1,.16,.7);s.position.y=i*.16;go.add(s)}go.position.set(-1.1,-.7,.5);go.rotation.z=.4;
+    P(m,go,'Golgi apparatus','Modifies, sorts and packages proteins into vesicles to send around the cell.');
+    for(let i=0;i<5;i++){const a=i*1.26;const l=mesh(new THREE.SphereGeometry(.13,14,10),M(0xc65bff));l.position.set(Math.cos(a)*1.5,Math.sin(a*1.7)*1.2,Math.sin(a)*1.4);P(m,l,'Lysosome '+(i+1),'A bag of digestive enzymes that breaks down worn-out parts and waste.')}
+    const pts=[];for(let i=0;i<90;i++){const u=Math.random()*2-1,t=Math.random()*6.283,r=1.2+Math.random()*1;pts.push(Math.sqrt(1-u*u)*Math.cos(t)*r,u*r,Math.sqrt(1-u*u)*Math.sin(t)*r)}
+    const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+    P(m,new THREE.Points(pg,new THREE.PointsMaterial({color:0xffffff,size:.07})),'Ribosomes','Tiny machines that read RNA and build proteins. Free in the cytoplasm or attached to the ER.',V(0,0,1.4));
+    finalize(m)};
+  m.update=dt=>{m.group.rotation.y+=dt*.12};
+  m.readout=()=>'Typical animal cell: 10 to 30 micrometres across. Organelles shown are not to true scale.';
+  return m}
+
+/* ---------- PENDULUM (physics) ---------- */
+function pendulum(){
+  const m=mk('pendulum','Pendulum lab','science','a simple pendulum physics simulation');m.radius=3.4;m.vals={L:1,g:9.81,a0:35};
+  let th=0,om=0,tPrev=null,meas=0,sim=0;
+  m.controls=[{id:'L',label:'Length (m)',min:.3,max:2.5,step:.05,fmt:v=>(+v).toFixed(2)},{id:'g',label:'Gravity g (m/s²)',min:1.6,max:25,step:.1,fmt:v=>(+v).toFixed(1)},{id:'a0',label:'Start angle (°)',min:5,max:80,step:1,fmt:v=>v+'°'}];
+  m.summary='A simple pendulum solved with real physics: θ\'\' = -(g/L) sin θ. Change length, gravity (Moon 1.62, Earth 9.81, Jupiter 24.8) and start angle.';
+  m.facts=['For small angles the period is T = 2π√(L/g).','The mass of the bob does not change the period.','A longer pendulum or weaker gravity gives a longer period.','At large angles the true period is longer than the small-angle formula.'];
+  m.quiz=[{q:'Which change makes a pendulum swing slower?',o:['A heavier bob','A longer string','A shorter string'],a:1,w:'T grows with the square root of L.'},{q:'A 1 m pendulum on Earth has a period of about...',o:['0.5 s','2 s','6 s'],a:1,w:'2π√(1/9.81) is about 2.0 s.'},{q:'On the Moon (g = 1.62) the same pendulum swings...',o:['Faster','At the same speed','Slower'],a:2,w:'Weaker gravity gives a longer period.'},{q:'If you quadruple the length, the period becomes...',o:['2 times longer','4 times longer','16 times longer'],a:0,w:'T is proportional to √L, and √4 = 2.'}];
+  const reset=()=>{th=m.vals.a0*Math.PI/180;om=0;tPrev=null;meas=0;sim=0};
+  let pivotY=2.6,string,bob;
+  m.build=()=>{clear(m);reset();const L=m.vals.L;
+    const frame=new THREE.Group();const top=mesh(new THREE.BoxGeometry(2.4,.12,.3),M(0x6c7a86));top.position.y=pivotY+.06;frame.add(top);[-1.1,1.1].forEach(x=>{const l=mesh(new THREE.BoxGeometry(.1,pivotY+.1,.1),M(0x6c7a86));l.position.set(x,(pivotY+.1)/2-.0,0);frame.add(l)});
+    P(m,frame,'Support frame','Holds the pivot. In the model the pivot is frictionless and the string has no mass.',V(0,-.3,0));
+    const piv=mesh(new THREE.SphereGeometry(.09,12,10),M(0xffd23f));piv.position.set(0,pivotY,0);P(m,piv,'Pivot','The fixed point the pendulum swings about.',V(0,1,0));
+    string=mesh(new THREE.CylinderGeometry(.012,.012,1,6),M(0xdfe9f0));string.position.z=0;P(m,string,'String','A light, inextensible string of length L = '+L.toFixed(2)+' m. Tension supplies the centripetal force.',V(0,0,1));
+    bob=mesh(new THREE.SphereGeometry(.2,24,18),M(0x00e5ff,{emissive:0x004455,metalness:.6}));P(m,bob,'Bob (1 kg)','The mass. Gravity pulls it down; the component along the arc gives the restoring force -mg sin θ.',V(0,-1,0));
+    finalize(m)};
+  m.set=(id)=>{if(id==='a0'||id==='L'||id==='g')reset()};
+  const rk=(h)=>{const f=(t,w)=>[w,-(m.vals.g/m.vals.L)*Math.sin(t)];const a=f(th,om),b=f(th+h/2*a[0],om+h/2*a[1]),c=f(th+h/2*b[0],om+h/2*b[1]),d=f(th+h*c[0],om+h*c[1]);th+=h/6*(a[0]+2*b[0]+2*c[0]+d[0]);om+=h/6*(a[1]+2*b[1]+2*c[1]+d[1])};
+  m.update=(dt,run)=>{if(run){const n=8;for(let i=0;i<n;i++){const prev=om;rk(dt/n);sim+=dt/n;if(prev>0&&om<=0){if(tPrev!==null)meas=sim-tPrev;tPrev=sim}}}
+    const L=m.vals.L;const bx=L*Math.sin(th),by=pivotY-L*Math.cos(th);setBase(bob,bx,by,0);link(string,V(0,pivotY,0),V(bx,by,0));};
+  m.readout=()=>{const L=m.vals.L,g=m.vals.g,T0=2*Math.PI*Math.sqrt(L/g),a=m.vals.a0*Math.PI/180,Tx=T0*(1+a*a/16+11*a**4/3072);const h=L*(1-Math.cos(th)),KE=.5*Math.pow(om*L,2),PE=g*h;
+    return `Small-angle period 2π√(L/g) = ${T0.toFixed(3)} s<br>Corrected for ${m.vals.a0}°: ${Tx.toFixed(3)} s · measured: ${meas?meas.toFixed(3)+' s':'measuring…'}<br>Angle ${(th*180/Math.PI).toFixed(1)}° · KE ${KE.toFixed(2)} J · PE ${PE.toFixed(2)} J · total ${(KE+PE).toFixed(2)} J`};
+  return m}
+
+/* ---------- ENGINE ---------- */
+function engine(){
+  const m=mk('engine','Piston engine','engineering','a four-stroke piston engine');m.radius=3.6;m.vals={rpm:60};let psi=0;const r=.5,l=1.7;
+  m.controls=[{id:'rpm',label:'Engine speed (rpm)',min:10,max:300,step:5,fmt:v=>v+' rpm'}];
+  m.summary='A single-cylinder four-stroke engine. The crank, rod and piston follow real slider-crank kinematics.';
+  m.facts=['Four strokes: intake, compression, power, exhaust.','The crankshaft turns twice (720°) for each full cycle.','The connecting rod turns the piston\'s straight motion into rotation.','Piston speed is zero at top and bottom dead centre.'];
+  m.quiz=[{q:'What is the order of the four strokes?',o:['Intake, compression, power, exhaust','Power, intake, exhaust, compression','Compression, intake, power, exhaust'],a:0,w:'Intake, compression, power, exhaust.'},{q:'How many crank revolutions make one four-stroke cycle?',o:['1','2','4'],a:1,w:'Two revolutions, which is 720°.'},{q:'What does the connecting rod do?',o:['Seals the cylinder','Links piston and crank','Opens the valves'],a:1,w:'It converts reciprocating to rotary motion.'},{q:'When is the piston speed zero?',o:['At mid-stroke','At dead centres','Never'],a:1,w:'The piston reverses at top and bottom dead centre.'}];
+  let pist,rod,crank,fly,vIn,vEx,spark,flash;
+  m.build=()=>{clear(m);psi=0;
+    const liner=mesh(new THREE.CylinderGeometry(.62,.62,1.9,36,1,true),GL(0x9ad8ff,.22));liner.position.y=2.1;P(m,liner,'Cylinder liner','The bore the piston slides in. Here it is drawn transparent so you can see inside.',V(1.4,0,0));
+    const head=new THREE.Group();const hd=mesh(new THREE.CylinderGeometry(.7,.7,.25,36),M(0x6f7d8a));head.add(hd);head.position.y=3.17;P(m,head,'Cylinder head','Closes the top of the cylinder and holds the valves and spark plug.',V(0,1,0));
+    spark=new THREE.Group();spark.add(mesh(new THREE.CylinderGeometry(.07,.07,.5,10),M(0xe8e8e8)));const tip=mesh(new THREE.CylinderGeometry(.03,.03,.3,8),M(0xffd23f));tip.position.y=-.3;spark.add(tip);spark.position.set(0,3.55,0);P(m,spark,'Spark plug','Gives the spark that ignites the fuel-air mixture at the end of compression.',V(0,1.4,0));
+    flash=mesh(new THREE.SphereGeometry(.3,12,10),new THREE.MeshBasicMaterial({color:0xffa030,transparent:true,opacity:.8}));flash.position.set(0,2.8,0);flash.visible=false;m.group.add(flash);
+    const valves=new THREE.Group();vIn=mesh(new THREE.CylinderGeometry(.16,.04,.1,14),M(0x2ee59d));vIn.position.set(-.3,3.0,0);vEx=mesh(new THREE.CylinderGeometry(.16,.04,.1,14),M(0xff5a5a));vEx.position.set(.3,3.0,0);valves.add(vIn,vEx);P(m,valves,'Valves (intake green, exhaust red)','The intake valve lets fresh mixture in; the exhaust valve lets burnt gas out. Each opens in its own stroke.',V(0,1.8,0));
+    pist=new THREE.Group();const pb=mesh(new THREE.CylinderGeometry(.58,.58,.7,32),M(0xc9d3dc,{metalness:.7}));pist.add(pb);for(const y of [.15,.05]){const rg=mesh(new THREE.TorusGeometry(.58,.02,6,32),M(0x333b44));rg.rotation.x=Math.PI/2;rg.position.y=y;pist.add(rg)}pist.position.set(0,2,0);
+    P(m,pist,'Piston','Moves up and down in the cylinder. The gas pressure in the power stroke pushes it down.',V(1,0,1));
+    rod=mesh(new THREE.BoxGeometry(.14,1,.18),M(0x8fa3b3,{metalness:.7}));P(m,rod,'Connecting rod','Joins the piston to the crank pin and carries the force between them.',V(-1.2,0,0));
+    crank=new THREE.Group();const web=mesh(new THREE.BoxGeometry(.2,r+.2,.14),M(0xff9a3d));web.position.y=(r+.2)/2-.1;crank.add(web);const cp=mesh(new THREE.CylinderGeometry(.1,.1,.3,16),M(0xffd23f));cp.rotation.x=Math.PI/2;cp.position.set(0,r,0);crank.add(cp);const cw=mesh(new THREE.CylinderGeometry(.55,.55,.14,24,1,false,0,Math.PI),M(0x6f7d8a));cw.rotation.x=Math.PI/2;cw.rotation.z=Math.PI/2;cw.position.y=0;crank.add(cw);const sh=mesh(new THREE.CylinderGeometry(.08,.08,1.8,12),M(0xdfe9f0));sh.rotation.x=Math.PI/2;crank.add(sh);
+    P(m,crank,'Crankshaft','Turns the up-and-down force into rotation. The crank radius '+r*50+' mm gives a stroke of '+2*r*50+' mm.',V(0,-1.1,0));
+    fly=new THREE.Group();const fw=mesh(new THREE.CylinderGeometry(1,1,.22,40),M(0x55626d,{metalness:.6}));fw.rotation.x=Math.PI/2;fly.add(fw);for(let i=0;i<6;i++){const h=mesh(new THREE.CylinderGeometry(.1,.1,.26,12),M(0x0a1a24));h.rotation.x=Math.PI/2;h.position.set(Math.cos(i*1.047)*.6,Math.sin(i*1.047)*.6,0);fly.add(h)}fly.position.z=-.9;
+    P(m,fly,'Flywheel','A heavy wheel that stores rotational energy and smooths the engine between power strokes.',V(0,0,-1.3));
+    finalize(m)};
+  const stroke=p=>['Intake','Compression','Power','Exhaust'][Math.floor(p/180)%4];
+  m.update=(dt,run)=>{if(run)psi=(psi+m.vals.rpm*6*dt)%720;const th=(psi%360)*Math.PI/180;const px=r*Math.sin(th),py=r*Math.cos(th);const y=py+Math.sqrt(l*l-px*px);
+    crank.rotation.z=-th;fly.rotation.z=-th;setBase(pist,0,y+.2,0);const pinW=V(px,py,0);link(rod,pinW,V(0,y,0));rod.userData.base.z=0;
+    vIn.position.y=3.0-(psi<180?.12:0);vEx.position.y=3.0-(psi>=540?.12:0);flash.visible=psi>345&&psi<395;};
+  m.readout=()=>{const th=(psi%360)*Math.PI/180,w=m.vals.rpm*2*Math.PI/60,lam=r/l;const v=r*.05*w*(Math.sin(th)+lam/2*Math.sin(2*th));
+    return `Crank angle ${psi.toFixed(0)}° of 720° · stroke: <b>${stroke(psi)}</b><br>Piston speed ${Math.abs(v).toFixed(3)} m/s · stroke ${2*r*50} mm (1 unit = 50 mm) · rod/crank ratio ${(l/r).toFixed(1)}`};
+  return m}
+
+/* ---------- GEARS ---------- */
+function gears(){
+  const m=mk('gears','Gear train','engineering','a pair of meshing spur gears');m.radius=4;m.vals={na:20,nb:40,rpm:30};let th=0,gA,gB,mod=.1;
+  m.controls=[{id:'na',label:'Drive gear teeth',min:8,max:30,step:1,fmt:v=>v+' T'},{id:'nb',label:'Driven gear teeth',min:8,max:40,step:1,fmt:v=>v+' T'},{id:'rpm',label:'Input speed (rpm)',min:5,max:120,step:5,fmt:v=>v+' rpm'}];
+  m.summary='Two spur gears with the real tooth geometry. Change the tooth counts and watch speed, torque and direction change.';
+  m.facts=['Gear ratio = driven teeth / drive teeth.','Output speed = input speed x (drive teeth / driven teeth).','Output torque rises by the same ratio the speed falls (ignoring friction).','Meshing gears turn in opposite directions.'];
+  m.quiz=[{q:'A 20-tooth gear drives a 40-tooth gear. The output speed is...',o:['Half the input','Equal','Double'],a:0,w:'20/40 = 0.5.'},{q:'What happens to torque when speed is reduced by gears?',o:['It increases','It decreases','It stays the same'],a:0,w:'Torque rises as speed falls (less friction losses).'},{q:'Two meshing gears turn...',o:['The same way','In opposite directions','Randomly'],a:1,w:'The teeth push each other the opposite way.'},{q:'Gear ratio is...',o:['Drive / driven teeth','Driven / drive teeth','Drive x driven teeth'],a:1,w:'Driven teeth divided by drive teeth.'}];
+  const shape=(N,rp)=>{const s=new THREE.Shape(),p=2*Math.PI/N,rr=rp-.12,ro=rp+.1;const pt=(a,rad)=>[Math.cos(a)*rad,Math.sin(a)*rad];let first=true;
+    for(let k=0;k<N;k++){const a=k*p;for(const [da,rad] of [[-.2,rr],[-.1,ro],[.1,ro],[.2,rr]]){const q=pt(a+da*p,rad);if(first){s.moveTo(q[0],q[1]);first=false}else s.lineTo(q[0],q[1])}}
+    s.closePath();const h=new THREE.Path();h.absarc(0,0,.14,0,Math.PI*2,true);s.holes.push(h);return s};
+  const mkGear=(N,color)=>{const rp=N*mod/2*1;const g=new THREE.ExtrudeGeometry(shape(N,rp),{depth:.3,bevelEnabled:false,curveSegments:4});g.translate(0,0,-.15);return mesh(g,M(color,{metalness:.6}))};
+  m.build=()=>{clear(m);th=0;const na=m.vals.na,nb=m.vals.nb,ra=na*mod/2,rb=nb*mod/2;
+    gA=mkGear(na,0x00b8d9);gA.position.set(-(ra+rb)/2,0,0);P(m,gA,'Drive gear (input) · '+na+' teeth','The gear connected to the motor. It has pitch radius '+ra.toFixed(2)+' units.',V(-1,0,0));
+    gB=mkGear(nb,0xff9a3d);gB.position.set((ra+rb)/2,0,0);P(m,gB,'Driven gear (output) · '+nb+' teeth','The gear that does the work. A bigger driven gear turns slower with more torque.',V(1,0,0));
+    const sa=mesh(new THREE.CylinderGeometry(.1,.1,.9,12),M(0xdfe9f0));sa.rotation.x=Math.PI/2;sa.position.copy(gA.position);P(m,sa,'Drive shaft','Carries torque into the drive gear.',V(-1,0,1));
+    const sb=mesh(new THREE.CylinderGeometry(.1,.1,.9,12),M(0xdfe9f0));sb.rotation.x=Math.PI/2;sb.position.copy(gB.position);P(m,sb,'Output shaft','Carries torque out of the driven gear.',V(1,0,1));
+    const plate=mesh(new THREE.BoxGeometry(ra+rb+1.2,.1,.5),M(0x3a4650));plate.position.set(0,-Math.max(ra,rb)-.35,-.45);P(m,plate,'Base plate','Fixes the distance between the shafts: centre distance = pitch radius A + pitch radius B = '+(ra+rb).toFixed(2)+' units.',V(0,-1,0));
+    m.radius=Math.max(3.2,(ra+rb)*.9+1);finalize(m)};
+  m.update=(dt,run)=>{if(run)th+=m.vals.rpm*Math.PI/30*dt*.4;const na=m.vals.na,nb=m.vals.nb;gA.rotation.z=th;gB.rotation.z=Math.PI-Math.PI/nb-th*na/nb};
+  m.readout=()=>{const na=m.vals.na,nb=m.vals.nb,ratio=nb/na,out=m.vals.rpm/ratio;return `Gear ratio ${ratio.toFixed(2)} : 1 · output ${out.toFixed(1)} rpm · torque x${ratio.toFixed(2)} (ideal)<br>${ratio>1?'Speed reduction, torque multiplication':ratio<1?'Speed increase, torque reduction':'Same speed'} · output turns the opposite way`};
+  return m}
+
+/* ---------- ROBOT ARM ---------- */
+function robot(){
+  const m=mk('robot','Robotic arm','engineering','a 3-joint robotic arm and forward kinematics');m.radius=3.4;m.vals={j1:30,j2:40,j3:50};let turret,upper,fore,tip;const L1=1.4,L2=1.2;
+  m.controls=[{id:'j1',label:'Base rotation',min:-180,max:180,step:1,fmt:v=>v+'°'},{id:'j2',label:'Shoulder',min:-90,max:90,step:1,fmt:v=>v+'°'},{id:'j3',label:'Elbow',min:-130,max:130,step:1,fmt:v=>v+'°'}];
+  m.summary='A 3-joint arm. The end-effector position is calculated from the joint angles, which is called forward kinematics.';
+  m.facts=['Each revolute joint adds one degree of freedom (DOF); this arm has 3.','Forward kinematics finds the tool position from joint angles.','The maximum reach is the sum of the link lengths.','Robots use motors and sensors at each joint to hold an angle.'];
+  m.quiz=[{q:'What does forward kinematics calculate?',o:['Motor current','Tool position from joint angles','Battery life'],a:1,w:'It maps joint angles to the end position.'},{q:'How many degrees of freedom does this arm have?',o:['1','3','6'],a:1,w:'Three revolute joints.'},{q:'What limits the maximum reach of an arm?',o:['Sum of link lengths','Colour of the arm','Speed of the motor'],a:0,w:'Fully stretched, reach equals the sum of link lengths.'},{q:'A revolute joint...',o:['Slides in a line','Rotates about an axis','Stretches'],a:1,w:'It rotates about an axis.'}];
+  m.build=()=>{clear(m);
+    const base=mesh(new THREE.CylinderGeometry(.9,1.05,.4,32),M(0x3a4650));base.position.y=-.9;P(m,base,'Base','Bolted to the table. Carries the whole arm.',V(0,-1,0));
+    turret=new THREE.Group();turret.position.y=-.7;m.group.add(turret);
+    const tb=mesh(new THREE.CylinderGeometry(.5,.5,.8,28),M(0x00b8d9));tb.position.y=.4;P(m,tb,'Turret (joint 1)','Rotates the whole arm about the vertical axis.',V(0,.8,0),turret);
+    upper=new THREE.Group();upper.position.y=.8;turret.add(upper);
+    const ua=mesh(new THREE.BoxGeometry(.38,L1,.38),M(0x00e5ff,{emissive:0x003844}));ua.position.y=L1/2;P(m,ua,'Upper arm (joint 2)','Pivots at the shoulder. Length '+L1+' units.',V(.9,0,0),upper);
+    fore=new THREE.Group();fore.position.y=L1;upper.add(fore);
+    const ej=mesh(new THREE.SphereGeometry(.26,18,14),M(0xffd23f));P(m,ej,'Elbow motor','The motor of joint 3.',V(0,0,.8),fore);
+    const fa=mesh(new THREE.BoxGeometry(.3,L2,.3),M(0xff9a3d));fa.position.y=L2/2;P(m,fa,'Forearm (joint 3)','Pivots at the elbow. Length '+L2+' units.',V(.9,.3,0),fore);
+    const gr=new THREE.Group();gr.position.y=L2;fore.add(gr);for(const x of [-.14,.14]){const f=mesh(new THREE.BoxGeometry(.07,.36,.1),M(0xdfe9f0));f.position.set(x,.16,0);gr.add(f)}const gb=mesh(new THREE.BoxGeometry(.4,.12,.18),M(0x6f7d8a));gr.add(gb);
+    P(m,gr,'Gripper (end-effector)','The tool at the end. Forward kinematics gives its position.',V(0,.9,0),fore);
+    tip=new THREE.Object3D();tip.position.set(0,.36,0);gr.add(tip);finalize(m)};
+  m.update=()=>{turret.rotation.y=m.vals.j1*Math.PI/180;upper.rotation.z=m.vals.j2*Math.PI/180;fore.rotation.z=m.vals.j3*Math.PI/180};
+  m.readout=()=>{m.group.updateMatrixWorld(true);const p=tip.getWorldPosition(new THREE.Vector3());const k=20,x=p.x*k,y=(p.y+.9)*k,z=p.z*k;return `End-effector (1 unit = 20 cm): x ${x.toFixed(0)} cm · y ${y.toFixed(0)} cm · z ${z.toFixed(0)} cm<br>Reach from base ${Math.hypot(x,z).toFixed(0)} cm of max ${((L1+L2+.36)*k).toFixed(0)} cm`};
+  return m}
+
+/* ---------- NANOTUBE ---------- */
+function nanotube(){
+  const m=mk('cnt','Carbon nanotube','nano','a single-walled carbon nanotube');m.radius=3.2;m.vals={n:6,m:6};
+  m.controls=[{id:'n',label:'Index n',min:1,max:12,step:1,fmt:v=>v},{id:'m',label:'Index m',min:0,max:12,step:1,fmt:v=>v}];
+  m.summary='A carbon nanotube is a graphene sheet rolled up. The indices (n, m) set its diameter and whether it conducts like a metal or a semiconductor.';
+  m.facts=['Diameter d = a√(n²+nm+m²)/π with a = 0.246 nm.','If (n - m) is divisible by 3 the tube is metallic; otherwise it is semiconducting.','Armchair tubes have n = m, and zigzag tubes have m = 0.','Each carbon atom bonds to 3 neighbours, 0.142 nm away.'];
+  m.quiz=[{q:'A (n, n) nanotube is called...',o:['Zigzag','Armchair','Chiral'],a:1,w:'n = m is armchair.'},{q:'When is a nanotube metallic?',o:['(n - m) divisible by 3','n is even','m is zero'],a:0,w:'(n - m) mod 3 = 0 gives metallic behaviour.'},{q:'A nanotube is basically a rolled-up sheet of...',o:['Graphene','Silicon','Gold'],a:0,w:'Rolled graphene.'},{q:'Each carbon atom in a nanotube bonds to how many neighbours?',o:['2','3','4'],a:1,w:'sp2 carbon has 3 neighbours.'}];
+  let info='';
+  m.build=()=>{clear(m);let n=m.vals.n,mm=Math.min(m.vals.m,n);m.vals.m=mm;const a=.246,Ch=a*Math.sqrt(n*n+n*mm+mm*mm),d=Ch/Math.PI;
+    const a1=[Math.sqrt(3)/2*a,.5*a],a2=[Math.sqrt(3)/2*a,-.5*a];const chx=n*a1[0]+mm*a2[0],chy=n*a1[1]+mm*a2[1];const cl=Math.hypot(chx,chy);const ux=chx/cl,uy=chy/cl,vx=-uy,vy=ux;
+    const len=2.4,atoms=[];const rng=40;const off=[0,0],off2=[(a1[0]+a2[0])/3,(a1[1]+a2[1])/3];
+    for(let i=-rng;i<=rng;i++)for(let j=-rng;j<=rng;j++){for(const o of [off,off2]){const x=i*a1[0]+j*a2[0]+o[0],y=i*a1[1]+j*a2[1]+o[1];const u=x*ux+y*uy,v=x*vx+y*vy;if(u>=-1e-6&&u<Ch-1e-6&&v>=0&&v<len){const ang=2*Math.PI*u/Ch;atoms.push([ang,v])}}}
+    const S3=1.2/ Math.max(1,d*1.2);const sc=d>1.1?1.8:2.4;const rad=d/2*sc,Lh=len*sc;const pos=atoms.map(([ang,v])=>V(Math.cos(ang)*rad,v*sc-Lh/2,Math.sin(ang)*rad));
+    const thirds=[new THREE.Group(),new THREE.Group(),new THREE.Group()];const am=M(0x4a5560,{metalness:.3}),bm=M(0x9fb2c2);
+    const cut=bond=>1;const bondLen=.142*sc*1.22;
+    pos.forEach((p,i)=>{const t=Math.min(2,Math.floor((p.y+Lh/2)/Lh*3));const s=mesh(new THREE.SphereGeometry(.07,10,8),am);s.position.copy(p);thirds[t].add(s);
+      for(let j=i+1;j<pos.length;j++){if(p.distanceTo(pos[j])<bondLen){const t2=Math.min(2,Math.floor(((p.y+pos[j].y)/2+Lh/2)/Lh*3));thirds[t2].add(cylBetween(p,pos[j],.025,bm,5))}}});
+    const names=['Lower section','Middle section','Upper section'];thirds.forEach((g,i)=>{P(m,g,'Nanotube · '+names[i],'Carbon atoms (dark) in a hexagon lattice joined by C-C bonds (light). This part holds '+g.children.filter(c=>c.geometry.type==='SphereGeometry').length+' atoms.',V(0,i-1,0))});
+    const type=n===mm?'armchair':mm===0?'zigzag':'chiral',metal=(n-mm)%3===0;
+    info=`(${n},${mm}) ${type} · diameter ${d.toFixed(3)} nm · ${atoms.length} atoms shown<br>Electronic type: <b>${metal?'metallic':'semiconducting'}</b> because (n - m) = ${n-mm} ${metal?'is':'is not'} divisible by 3<br>Model scaled up x${(sc*1).toFixed(1)}; real length of this piece: ${len.toFixed(1)} nm`;finalize(m)};
+  m.update=dt=>{m.group.rotation.y+=dt*.3};m.readout=()=>info;
+  return m}
+
+/* ---------- C60 ---------- */
+function c60(){
+  const m=mk('c60','Buckyball C60','nano','the fullerene C60 molecule');m.radius=3;
+  m.summary='C60 is a hollow cage of 60 carbon atoms: 12 pentagons and 20 hexagons, like a football.';
+  m.facts=['C60 has 60 atoms, 90 bonds, 12 pentagons and 20 hexagons.','Euler: V - E + F = 60 - 90 + 32 = 2.','Its diameter is about 0.71 nm.','Discovered in 1985 by Kroto, Curl and Smalley (Nobel Prize in Chemistry 1996).'];
+  m.quiz=[{q:'How many atoms are in C60?',o:['30','60','120'],a:1,w:'The name C60 means 60 carbon atoms.'},{q:'How many pentagons does C60 have?',o:['6','12','20'],a:1,w:'12 pentagons and 20 hexagons.'},{q:'Which shape does C60 resemble?',o:['A football','A cube','A tube'],a:0,w:'A truncated icosahedron, like a football.'},{q:'About how wide is a C60 molecule?',o:['0.07 nm','0.7 nm','7 nm'],a:1,w:'About 0.71 nm.'}];
+  m.build=()=>{clear(m);const t=(1+Math.sqrt(5))/2;let vs=[[0,1,t],[0,-1,t],[0,1,-t],[0,-1,-t],[1,t,0],[-1,t,0],[1,-t,0],[-1,-t,0],[t,0,1],[-t,0,1],[t,0,-1],[-t,0,-1]].map(a=>V(...a));
+    const e=[];for(let i=0;i<12;i++)for(let j=i+1;j<12;j++)if(Math.abs(vs[i].distanceTo(vs[j])-2)<.01)e.push([i,j]);
+    let pts=[];e.forEach(([i,j])=>{pts.push(vs[i].clone().lerp(vs[j],1/3),vs[i].clone().lerp(vs[j],2/3))});
+    const R=pts[0].length();const sc=1.45/R;pts=pts.map(p=>p.multiplyScalar(sc));
+    let mn=1e9;for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++)mn=Math.min(mn,pts[i].distanceTo(pts[j]));
+    const at=new THREE.Group(),bd=new THREE.Group();let nb=0;
+    pts.forEach(p=>{const s=mesh(new THREE.SphereGeometry(.12,14,10),M(0x4a5560,{metalness:.3}));s.position.copy(p);at.add(s)});
+    for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++)if(pts[i].distanceTo(pts[j])<mn*1.05){bd.add(cylBetween(pts[i],pts[j],.04,M(0xa9c5d6),6));nb++}
+    P(m,at,'Carbon atoms ('+pts.length+')','Each carbon atom has 3 neighbours, with one double bond and two single bonds, like graphene but curved.',V(0,0,0));
+    P(m,bd,'Bonds ('+nb+')','The C-C bonds. Pentagons give the curvature that closes the sheet into a ball.',V(0,0,0));
+    m.nb=nb;m.na=pts.length;finalize(m)};
+  m.update=dt=>{m.group.rotation.y+=dt*.35;m.group.rotation.x+=dt*.12};
+  m.readout=()=>`Atoms ${m.na} · bonds ${m.nb} · faces 12 pentagons + 20 hexagons<br>Euler check V - E + F = ${m.na} - ${m.nb} + 32 = ${m.na-m.nb+32} · diameter about 0.71 nm`;
+  return m}
+
+/* ---------- WATER ---------- */
+function water(){
+  const m=mk('h2o','Water molecule','nano','a water molecule H2O');m.radius=2.6;
+  m.summary='H2O is bent (104.5°), so the molecule is polar: oxygen is slightly negative and the hydrogens are slightly positive.';
+  m.facts=['The H-O-H bond angle is 104.5° and each O-H bond is 0.096 nm.','Water is polar, with a dipole moment of about 1.85 D.','Hydrogen bonds between molecules give water a high boiling point.','Oxygen has two lone pairs of electrons.'];
+  m.quiz=[{q:'What is the H-O-H angle in water?',o:['90°','104.5°','180°'],a:1,w:'About 104.5°.'},{q:'Why is water polar?',o:['Bent shape and uneven charge sharing','It has no oxygen','It is a liquid'],a:0,w:'Oxygen pulls electrons and the molecule is bent.'},{q:'How many lone pairs does the oxygen atom have?',o:['0','2','4'],a:1,w:'Two lone pairs.'},{q:'What links separate water molecules to each other?',o:['Hydrogen bonds','Metallic bonds','Nuclear bonds'],a:0,w:'Hydrogen bonds.'}];
+  m.build=()=>{clear(m);const sc=12,bl=.0958*sc,ang=104.5/2*Math.PI/180;const O=V(0,0,0),H1=V(Math.sin(ang)*bl*1.6,-Math.cos(ang)*bl*1.6,0),H2=V(-Math.sin(ang)*bl*1.6,-Math.cos(ang)*bl*1.6,0);
+    P(m,mesh(new THREE.SphereGeometry(.62,32,24),M(0xff3b3b,{emissive:0x330808})),'Oxygen atom (δ-)','Oxygen pulls the shared electrons closer, so it carries a slight negative charge.',V(0,.8,0));
+    const h1=mesh(new THREE.SphereGeometry(.36,24,18),M(0xf4f8ff));h1.position.copy(H1);P(m,h1,'Hydrogen 1 (δ+)','Slightly positive. It can form a hydrogen bond with oxygen of a neighbouring molecule.',V(1,-.4,0));
+    const h2=mesh(new THREE.SphereGeometry(.36,24,18),M(0xf4f8ff));h2.position.copy(H2);P(m,h2,'Hydrogen 2 (δ+)','The second hydrogen, also slightly positive.',V(-1,-.4,0));
+    const b=new THREE.Group();b.add(cylBetween(O,H1,.1,M(0xcfd8e0)),cylBetween(O,H2,.1,M(0xcfd8e0)));P(m,b,'O-H bonds (covalent)','Each O-H bond is 0.096 nm long and shares one pair of electrons.',V(0,-1,0));
+    const lp=new THREE.Group();for(const s of [-1,1]){const l=mesh(new THREE.SphereGeometry(.3,16,12),GL(0x5aa0ff,.45));l.scale.set(.8,1.3,.8);l.position.set(s*.35,.55,s*.4+(s>0?.1:-.1));lp.add(l)}P(m,lp,'Lone pairs','Two non-bonding electron pairs on oxygen. They push the bonds closer and give the bent shape.',V(0,1,.8));
+    finalize(m)};
+  m.update=dt=>{m.group.rotation.y+=dt*.4};
+  m.readout=()=>'H-O-H 104.5° · O-H 0.0958 nm · dipole moment about 1.85 D · molar mass 18.015 g/mol';
+  return m}
+
+/* ---------- SOLAR SYSTEM ---------- */
+function solar(){
+  const m=mk('solar','Solar system','space','the solar system and Kepler\'s laws');m.radius=9;m.noExplode=true;m.vals={speed:2};let days=0;let planets=[];
+  const PD=[['Mercury',.387,.241,.38,0xb5a99a,'The smallest planet and closest to the Sun. A year lasts only 88 days.'],['Venus',.723,.615,.95,0xe8c07a,'Hottest planet because of its thick CO2 atmosphere. It spins backwards.'],['Earth',1,1,1,0x3d8bff,'Our home, the only known planet with life. Its Moon orbits every 27.3 days.'],['Mars',1.524,1.881,.53,0xd8613a,'The red planet, with the biggest volcano (Olympus Mons) in the solar system.'],['Jupiter',5.203,11.86,11.2,0xd9b58a,'The largest planet, mostly hydrogen and helium, with more than 90 moons.'],['Saturn',9.537,29.46,9.45,0xe6d2a0,'Famous for its rings made of ice and rock. Less dense than water.'],['Uranus',19.19,84.01,4,0x8fe3ea,'An ice giant that rotates on its side.'],['Neptune',30.07,164.8,3.88,0x3f5bff,'The farthest planet, with supersonic winds.']];
+  m.controls=[{id:'speed',label:'Time speed',min:0,max:3.7,step:.05,fmt:v=>Math.round(Math.pow(10,v))+' d/s'}];
+  m.summary='Planets orbit at their real relative periods. Distances are compressed so all eight fit on screen. Tap a planet to read its orbit data.';
+  m.facts=['Kepler\'s third law: T² = a³ (T in years, a in AU).','Planets farther from the Sun move more slowly.','Jupiter is more massive than all other planets combined.','Mercury has the shortest year, Neptune the longest.'];
+  m.quiz=[{q:'Kepler\'s third law links the orbital period to...',o:['The planet colour','The size of the orbit','The number of moons'],a:1,w:'T² is proportional to a³.'},{q:'Which planet has the shortest year?',o:['Mercury','Earth','Neptune'],a:0,w:'Mercury, about 88 days.'},{q:'Which is the largest planet?',o:['Saturn','Jupiter','Neptune'],a:1,w:'Jupiter.'},{q:'How long does Earth take to orbit the Sun?',o:['1 year','1 month','10 years'],a:0,w:'About 365.25 days.'}];
+  m.build=()=>{clear(m);planets=[];
+    const sun=new THREE.Group();sun.add(mesh(new THREE.SphereGeometry(.9,32,24),new THREE.MeshBasicMaterial({color:0xffc83a})));const glow=mesh(new THREE.SphereGeometry(1.15,32,24),new THREE.MeshBasicMaterial({color:0xff9a20,transparent:true,opacity:.25}));sun.add(glow);
+    P(m,sun,'Sun','A star holding 99.8% of the solar system\'s mass. Surface about 5,500 °C, and the core fuses hydrogen into helium.',V(0,0,0));
+    const pl=new THREE.PointLight(0xffe0a0,60,0,1.2);m.group.add(pl);
+    PD.forEach((d,i)=>{const rr=1.9*Math.sqrt(d[1])+.9,rad=.07+.05*Math.cbrt(d[3]);const g=new THREE.Group();g.add(mesh(new THREE.SphereGeometry(rad,24,18),M(d[4],{roughness:.7,metalness:0})));
+      if(d[0]==='Saturn'){const rg=mesh(new THREE.RingGeometry(rad*1.4,rad*2.3,48),new THREE.MeshBasicMaterial({color:0xcdb88a,side:THREE.DoubleSide,transparent:true,opacity:.8}));rg.rotation.x=Math.PI/2.4;g.add(rg)}
+      let moon=null;if(d[0]==='Earth'){moon=mesh(new THREE.SphereGeometry(.03,10,8),M(0xcccccc));g.add(moon)}
+      const orbit=mesh(new THREE.RingGeometry(rr-.006,rr+.006,128),new THREE.MeshBasicMaterial({color:0x2a6a80,side:THREE.DoubleSide,transparent:true,opacity:.6}));orbit.rotation.x=-Math.PI/2;m.group.add(orbit);
+      P(m,g,d[0],`${d[5]}<br>Orbit: ${d[1]} AU · period ${d[2]} years · speed ${(29.78/Math.sqrt(d[1])).toFixed(1)} km/s · Kepler check T²/a³ = ${(d[2]*d[2]/Math.pow(d[1],3)).toFixed(2)}`,V(0,0,0));planets.push({g,rr,T:d[2],moon,n:d[0]})});
+    m.group.add(floorRing(rr_max()));finalize(m)};
+  const rr_max=()=>1.9*Math.sqrt(30.07)+.9;
+  const floorRing=r=>{const o=new THREE.Object3D();return o};
+  m.update=(dt,run)=>{if(run)days+=dt*Math.pow(10,m.vals.speed)*(m.vals.speed<=0?0:1);planets.forEach((p,i)=>{const a=2*Math.PI*days/(365.25*p.T)+i;setBase(p.g,Math.cos(a)*p.rr,0,-Math.sin(a)*p.rr);if(p.moon){const b=2*Math.PI*days/27.3;p.moon.position.set(Math.cos(b)*.22,0,-Math.sin(b)*.22)}})};
+  m.readout=()=>{const sel=S.sel&&PD.find(d=>S.sel.userData.pname===d[0]);const d=sel||PD[2];return `Elapsed: ${(days/365.25).toFixed(2)} years (${Math.round(days)} days)<br>${d[0]}: a = ${d[1]} AU, T = ${d[2]} yr → T²/a³ = ${(d[2]*d[2]/Math.pow(d[1],3)).toFixed(2)} (Kepler: 1.00)`};
+  return m}
+
+/* ---------- GLB / glTF loaded from the phone ---------- */
+function fromGltf(gltf,name){
+  const m=mk('user:'+name,name,'explorer','a 3D model called '+name);const root=gltf.scene;
+  const box=new THREE.Box3().setFromObject(root),size=box.getSize(V(0,0,0)),ctr=box.getCenter(V(0,0,0));const k=4/Math.max(size.x,size.y,size.z,1e-6);
+  root.scale.multiplyScalar(k);root.position.sub(ctr.multiplyScalar(k));
+  const holder=new THREE.Group();holder.add(root);m.group.add(holder);m.radius=3;
+  let kids=root.children.slice();while(kids.length===1&&kids[0].children.length>0)kids=kids[0].children.slice();
+  if(kids.length>40)kids=kids.slice(0,40);
+  kids.forEach((o,i)=>{const nm=o.name||('Part '+(i+1));let tri=0;o.traverse(x=>{if(x.isMesh&&x.geometry)tri+=(x.geometry.index?x.geometry.index.count:x.geometry.attributes.position.count)/3});
+    o.userData.part=true;o.userData.pname=nm;o.userData.info=`Part "${nm}" from your file · about ${Math.round(tri)} triangles. This file has no built-in explanations, so ask the AI tutor about it.`;
+    const b=new THREE.Box3().setFromObject(o).getCenter(V(0,0,0));o.userData.base=o.position.clone();o.userData.dir=b.length()<1e-3?V(0,1,0):b.normalize();m.parts.push(o)});
+  m.summary=`Your model "${name}" with ${m.parts.length} selectable parts. Explode, cut and label work on its parts.`;
+  m.facts=['Tap any part to select and name it.','Ask the tutor to explain it; the part names are sent as context.'];m.quiz=[];m.build=()=>{};m.userModel=true;
+  m.readout=()=>`${m.parts.length} parts loaded from ${name}`;
+  m.group.traverse(o=>{if(o.isMesh)o.material=Array.isArray(o.material)?o.material:o.material});
+  m.noPrebuilt=true;return m}
+
+/* ---------- STAGE 2 LABS ---------- */
+function projectile(){
+  const m=mk('projectile','Projectile lab','science','projectile motion under gravity');m.radius=4.2;m.vals={v:20,a:45,g:9.81};
+  let t=0,sc=.1,ball,path;
+  m.controls=[{id:'v',label:'Launch speed (m/s)',min:5,max:40,step:1,fmt:v=>v},{id:'a',label:'Launch angle (°)',min:5,max:85,step:1,fmt:v=>v+'°'},{id:'g',label:'Gravity g (m/s²)',min:1.6,max:25,step:.1,fmt:v=>(+v).toFixed(1)}];
+  m.summary='A ball launched with speed v at angle θ follows x = v cosθ·t and y = v sinθ·t − ½gt². Try the Moon (1.62), Earth (9.81) and Jupiter (24.8).';
+  m.facts=['Range R = v² sin(2θ) / g, and is greatest at 45° without air drag.','Two angles that add up to 90° give the same range.','Horizontal speed stays constant; only vertical speed changes.','Maximum height H = v² sin²θ / (2g).'];
+  m.quiz=[{q:'Which launch angle gives the longest range without air drag?',o:['30°','45°','60°'],a:1,w:'sin(2θ) is largest at θ = 45°.'},{q:'If you double the launch speed, the range becomes...',o:['2 times','4 times','8 times'],a:1,w:'R is proportional to v².'},{q:'On the Moon, the same throw travels...',o:['Farther','The same distance','Less far'],a:0,w:'Weaker g means a longer flight and range.'},{q:'What stays constant during flight (no drag)?',o:['Vertical speed','Horizontal speed','Total speed'],a:1,w:'No horizontal force acts.'}];
+  const calc=()=>{const r=m.vals.a*Math.PI/180,v=m.vals.v,g=m.vals.g;return {R:v*v*Math.sin(2*r)/g,T:2*v*Math.sin(r)/g,H:Math.pow(v*Math.sin(r),2)/(2*g),r}};
+  m.build=()=>{clear(m);t=0;const c=calc();sc=6/Math.max(c.R,12);
+    const gr=mesh(new THREE.BoxGeometry(7.4,.1,1.4),M(0x1c3a4a));gr.position.set(0,-.05,0);P(m,gr,'Ground','The flat surface the ball lands on. Landing height equals launch height.',V(0,-1,0));
+    const L=mesh(new THREE.CylinderGeometry(.1,.14,.8,12),M(0x6c7a86));L.position.set(-3,.2,0);L.rotation.z=-(Math.PI/2-c.r);P(m,L,'Launcher','Points along the launch angle θ = '+m.vals.a+'°.',V(-1,0,0));
+    const pts=[];for(let i=0;i<=60;i++){const tt=c.T*i/60;pts.push(V(-3+m.vals.v*Math.cos(c.r)*tt*sc,m.vals.v*Math.sin(c.r)*tt*sc-.5*m.vals.g*tt*tt*sc,0))}
+    path=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0x00e5ff}));P(m,path,'Trajectory','A parabola. Range '+c.R.toFixed(1)+' m, peak '+c.H.toFixed(1)+' m, flight time '+c.T.toFixed(2)+' s.',V(0,1,0));
+    ball=mesh(new THREE.SphereGeometry(.13,20,16),M(0xffd23f,{emissive:0x553300}));P(m,ball,'Ball','Moves under gravity only (air drag ignored).',V(0,1,0));finalize(m)};
+  m.set=()=>m.build();
+  m.update=(dt,run)=>{const c=calc();if(run){t+=dt*Math.max(1,c.T/3);if(t>c.T+.6)t=0}const tt=Math.min(t,c.T);setBase(ball,-3+m.vals.v*Math.cos(c.r)*tt*sc,m.vals.v*Math.sin(c.r)*tt*sc-.5*m.vals.g*tt*tt*sc,0)};
+  m.readout=()=>{const c=calc(),tt=Math.min(t,c.T),vx=m.vals.v*Math.cos(c.r),vy=m.vals.v*Math.sin(c.r)-m.vals.g*tt;return `Range ${c.R.toFixed(2)} m · peak ${c.H.toFixed(2)} m · flight ${c.T.toFixed(2)} s<br>t ${tt.toFixed(2)} s · vx ${vx.toFixed(1)} m/s · vy ${vy.toFixed(1)} m/s · speed ${Math.hypot(vx,vy).toFixed(1)} m/s`};
+  return m}
+function circuit(){
+  const m=mk('circuit','Circuit lab','science','a DC electric circuit with two resistors (Ohm\'s law)');m.radius=3.6;m.vals={V:9,R1:100,R2:220,par:0};
+  m.controls=[{id:'V',label:'Battery (V)',min:1,max:24,step:.5,fmt:v=>(+v).toFixed(1)+' V'},{id:'R1',label:'R1 (Ω)',min:10,max:1000,step:10,fmt:v=>v+' Ω'},{id:'R2',label:'R2 (Ω)',min:10,max:1000,step:10,fmt:v=>v+' Ω'},{id:'par',label:'Wiring: 0 series · 1 parallel',min:0,max:1,step:1,fmt:v=>v>0?'parallel':'series'}];
+  m.summary='Ohm\'s law V = I·R. In series the same current flows through both resistors and R adds up. In parallel each resistor sees the full voltage and currents add.';
+  m.facts=['Series: R = R1 + R2, same current everywhere.','Parallel: 1/R = 1/R1 + 1/R2, same voltage across each.','Power P = V·I = I²R; resistors turn it into heat.','Parallel resistance is always smaller than the smallest resistor.'];
+  m.quiz=[{q:'Two 100 Ω resistors in series give...',o:['50 Ω','100 Ω','200 Ω'],a:2,w:'Series resistances add.'},{q:'Two 100 Ω resistors in parallel give...',o:['50 Ω','100 Ω','200 Ω'],a:0,w:'1/R = 1/100 + 1/100 = 1/50.'},{q:'Doubling the voltage across a fixed resistor makes the current...',o:['Half','The same','Double'],a:2,w:'I = V/R.'},{q:'In a series circuit the current through R1 and R2 is...',o:['Different','The same','Zero'],a:1,w:'There is only one path.'}];
+  let r1,r2;const cur=()=>{const {V:v,R1:a,R2:b,par}=m.vals;if(par){return {i1:v/a,i2:v/b,it:v/a+v/b,Rt:a*b/(a+b),v1:v,v2:v}}const i=v/(a+b);return {i1:i,i2:i,it:i,Rt:a+b,v1:i*a,v2:i*b}};
+  const wire=(x,y,w,h)=>{const o=mesh(new THREE.BoxGeometry(w,h,.06),M(0xb87333));o.position.set(x,y,0);return o};
+  m.build=()=>{clear(m);const par=m.vals.par>0;
+    const bat=mesh(new THREE.BoxGeometry(.5,1,.4),M(0x2255cc));bat.position.set(-2,0,0);P(m,bat,'Battery',m.vals.V+' V source. It pushes charge round the circuit.',V(-1,0,0));
+    const W=new THREE.Group();[wire(0,1.2,4,.06),wire(0,-1.2,4,.06),wire(-2,.85,.06,.7),wire(-2,-.85,.06,.7),wire(2,0,.06,2.4)].forEach(w=>W.add(w));if(par)[[0,.775],[0,-.775],[1,.775],[1,-.775]].forEach(q=>W.add(wire(q[0],q[1],.06,.85)));P(m,W,'Wires','Copper conductors with almost no resistance.',V(0,0,1));
+    const mr=()=>mesh(new THREE.CylinderGeometry(.16,.16,.7,16),M(0x888888,{emissive:0x000000}));
+    r1=mr();r2=mr();if(par){r1.position.set(0,0,0);r2.position.set(1,0,0);}else{r1.rotation.z=Math.PI/2;r1.position.set(-.3,1.2,0);r2.rotation.z=Math.PI/2;r2.position.set(.9,-1.2,0)}
+    P(m,r1,'Resistor R1','R1 = '+m.vals.R1+' Ω. Glow shows the power it dissipates.',V(0,1,0));P(m,r2,'Resistor R2','R2 = '+m.vals.R2+' Ω.',V(0,-1,0));finalize(m)};
+  m.set=(id)=>{if(id==='par')m.build()};
+  m.update=()=>{const c=cur();if(!r1)return;const p1=c.v1*c.i1,p2=c.v2*c.i2,mx=Math.max(p1,p2,1e-6);[[r1,p1],[r2,p2]].forEach(([r,p])=>{const ms=r.material;ms.emissive.setRGB(Math.min(1,p/ (mx*1.2)),.15*p/mx,0);ms.emissiveIntensity=Math.min(1,.3+Math.log10(1+p*10)/2)})};
+  m.readout=()=>{const c=cur(),f=x=>x<1?(x*1000).toFixed(1)+' mA':x.toFixed(2)+' A';return `Total R ${c.Rt.toFixed(1)} Ω · total current ${f(c.it)} · power ${(m.vals.V*c.it).toFixed(2)} W<br>R1: ${c.v1.toFixed(2)} V, ${f(c.i1)}, ${(c.v1*c.i1).toFixed(3)} W · R2: ${c.v2.toFixed(2)} V, ${f(c.i2)}, ${(c.v2*c.i2).toFixed(3)} W`};
+  return m}
+function nanosize(){
+  const m=mk('nanosize','Nano size scaling','nano','how a gold nanoparticle\'s surface-to-volume ratio changes with size');m.radius=3.2;m.vals={d:10};
+  m.controls=[{id:'d',label:'Particle diameter (nm)',min:1,max:100,step:1,fmt:v=>v+' nm'}];
+  m.summary='Shrinking a particle makes a larger share of its atoms sit on the surface, where reactions happen. For a sphere, surface/volume = 6/d. Gold has atoms about 0.288 nm wide.';
+  m.facts=['Surface-to-volume ratio of a sphere is 6/d, so it rises as d shrinks.','Surface atoms are less tightly bound, so they react more easily.','A 2 nm gold particle has roughly 60% of its atoms on the surface.','This is why nanoparticles make good catalysts and drug carriers.'];
+  m.quiz=[{q:'Halving a sphere\'s diameter makes surface/volume...',o:['Half','Double','Four times'],a:1,w:'SA/V = 6/d.'},{q:'Which has a larger share of atoms at the surface?',o:['100 nm particle','10 nm particle','1 cm cube of gold'],a:1,w:'Smaller particles have more surface per volume.'},{q:'Why are nanoparticles useful catalysts?',o:['They are heavier','More atoms are exposed','They are cooler'],a:1,w:'Reactions happen at the surface.'}];
+  let core,shell;const AD=.288,VA=.0170;
+  const calc=()=>{const d=m.vals.d,N=Math.PI/6*d**3/VA,inner=Math.max(0,d-2*AD),fs=1-Math.pow(inner/d,3);return {N,fs,sv:6/d,A:Math.PI*d*d}};
+  m.build=()=>{clear(m);const d=m.vals.d,R=1+Math.log10(d)*.6;
+    core=mesh(new THREE.SphereGeometry(R*.88,32,24),M(0xffc233,{metalness:.9,roughness:.25,transparent:true,opacity:.85}));P(m,core,'Core atoms','Interior atoms have a full set of neighbours and are well bound.',V(0,0,0));
+    const n=300,g=new THREE.BufferGeometry(),a=[];for(let i=0;i<n;i++){const y=1-2*(i+.5)/n,r=Math.sqrt(1-y*y),th=i*2.399963;a.push(R*r*Math.cos(th),R*y,R*r*Math.sin(th))}
+    g.setAttribute('position',new THREE.Float32BufferAttribute(a,3));shell=new THREE.Points(g,new THREE.PointsMaterial({color:0x00e5ff,size:.07}));
+    P(m,shell,'Surface atoms (schematic)','Atoms in the outer layer. Dots are schematic; the real share is in the readout.',V(0,0,0));finalize(m)};
+  m.set=()=>m.build();m.noExplode=true;
+  m.update=(dt,run)=>{if(run&&shell){shell.rotation.y+=dt*.3;core.rotation.y-=dt*.1}};
+  m.readout=()=>{const c=calc();return `Atoms ≈ ${c.N<1e4?c.N.toFixed(0):c.N.toExponential(2)} · on the surface ≈ ${(c.fs*100).toFixed(1)}%<br>Surface/volume = 6/d = ${c.sv.toFixed(3)} nm⁻¹ · surface area ≈ ${c.A.toFixed(0)} nm²`};
+  return m}
+function orbit(){
+  const m=mk('orbit','Orbit lab','space','a planet orbiting a star under Kepler\'s third law');m.radius=6;m.vals={a:1,M:1};let ang=0,star,planet;
+  m.controls=[{id:'a',label:'Orbit radius (AU)',min:.3,max:30,step:.1,fmt:v=>(+v).toFixed(1)+' AU'},{id:'M',label:'Star mass (Suns)',min:.2,max:5,step:.1,fmt:v=>(+v).toFixed(1)+' M☉'}];
+  m.summary='Kepler\'s third law: T² = a³/M (years, AU, solar masses). Orbital speed v = 29.78·√(M/a) km/s. Try Earth (1 AU), Mars (1.52), Jupiter (5.2) and Neptune (30).';
+  m.facts=['Earth: a = 1 AU, T = 1 year, v ≈ 29.8 km/s.','A heavier star makes planets orbit faster at the same distance.','Farther planets move slower and take much longer per orbit.','1 AU is the average Earth–Sun distance, about 149.6 million km.'];
+  m.quiz=[{q:'A planet at 4 AU around a Sun-like star takes...',o:['4 years','8 years','16 years'],a:1,w:'T = √(4³) = 8 years.'},{q:'Farther from the star, orbital speed is...',o:['Higher','The same','Lower'],a:2,w:'v ∝ 1/√a.'},{q:'A heavier star at the same distance gives a...',o:['Longer year','Shorter year','Same year'],a:1,w:'T = √(a³/M).'}];
+  const rd=()=>1.1+Math.log10(1+m.vals.a*3)*2.2;
+  m.build=()=>{clear(m);star=mesh(new THREE.SphereGeometry(.4+.18*Math.sqrt(m.vals.M),32,24),M(0xffd23f,{emissive:0xffaa00,emissiveIntensity:1}));P(m,star,'Star',m.vals.M+' solar masses. Its gravity holds the planet in orbit.',V(0,0,0));
+    const ring=mesh(new THREE.RingGeometry(rd()-.015,rd()+.015,96),new THREE.MeshBasicMaterial({color:0x00e5ff,side:THREE.DoubleSide}));ring.rotation.x=Math.PI/2;P(m,ring,'Orbit path','Drawn with a compressed distance scale so far orbits fit on screen.',V(0,1,0));
+    planet=mesh(new THREE.SphereGeometry(.16,20,16),M(0x3a8dff));P(m,planet,'Planet','Orbits at '+m.vals.a.toFixed(1)+' AU.',V(0,1,0));finalize(m)};
+  m.set=()=>m.build();m.noExplode=true;
+  m.update=(dt,run)=>{const T=Math.sqrt(Math.pow(m.vals.a,3)/m.vals.M);if(run)ang+=dt*2*Math.PI/(2+3*Math.log10(1+T));setBase(planet,rd()*Math.cos(ang),0,rd()*Math.sin(ang))};
+  m.readout=()=>{const a=m.vals.a,M0=m.vals.M,T=Math.sqrt(a**3/M0),v=29.78*Math.sqrt(M0/a);return `Period T = √(a³/M) = ${T<1?(T*365.25).toFixed(0)+' days':T.toFixed(2)+' years'} · speed ${v.toFixed(2)} km/s<br>Distance ${(a*149.6).toFixed(0)} million km · animation speed is compressed, numbers are exact`};
+  return m}
+/* ---------- LESSON MODE ---------- */
+let LS={id:null,i:0};
+function lessonSteps(m){const s=[{t:m.summary,p:null}];m.parts.slice(0,9).forEach(p=>s.push({t:p.userData.pname.replace(/ \(.*\)/,'')+': '+p.userData.info.replace(/<br>/g,' ').replace(/<[^>]+>/g,''),p}));m.facts.forEach(f=>s.push({t:'Key idea: '+f,p:null}));s.push({t:'Lesson complete. Open the Quiz tab to test yourself.',p:null});return s}
+function renderLesson(b){const m=S.model;if(LS.id!==m.id){LS={id:m.id,i:0}}const st=lessonSteps(m),k=Math.min(LS.i,st.length-1),s=st[k];
+  b.innerHTML=`<h3>Lesson: ${esc(m.name)}</h3><div class="sub">Step ${k+1} of ${st.length} · ${PR.level}</div><div id="lstep" style="margin:8px 0;line-height:1.5">${esc(s.t)}</div><div class="row"><button class="btn sm" id="lp">Back</button><button class="btn sm" id="ls">Hear it</button><button class="btn sm" id="ln">Next</button><button class="btn sm" id="lq">Explain more</button></div>`;
+  if(s.p){S.sel=s.p;hl.visible=true}else{S.sel=null;hl.visible=false}
+  $('#lp').onclick=()=>{LS.i=Math.max(0,k-1);renderLesson(b)};$('#ln').onclick=()=>{if(k>=st.length-1){setTab('quiz');return}LS.i=k+1;renderLesson(b)};
+  $('#ls').onclick=()=>{if(window.VisionHolo&&VisionHolo.speak)VisionHolo.speak(s.t.replace(/\s+/g,' ').slice(0,280));else toast('Voice works inside the VISION app',2500)};
+  $('#lq').onclick=()=>ask('Explain this step in more detail: '+s.t.slice(0,160))}
+/* ---------- VISION NANO phase 1: real molecular structures ---------- */
+const EL=[['H','Hydrogen',1.008,.31,'FFFFFF',2.2],['He','Helium',4.0026,.28,'D9FFFF',0],['Li','Lithium',6.94,1.28,'CC80FF',.98],['Be','Beryllium',9.0122,.96,'C2FF00',1.57],['B','Boron',10.81,.84,'FFB5B5',2.04],['C','Carbon',12.011,.76,'909090',2.55],['N','Nitrogen',14.007,.71,'3050F8',3.04],['O','Oxygen',15.999,.66,'FF0D0D',3.44],['F','Fluorine',18.998,.57,'90E050',3.98],['Ne','Neon',20.18,.58,'B3E3F5',0],['Na','Sodium',22.99,1.66,'AB5CF2',.93],['Mg','Magnesium',24.305,1.41,'8AFF00',1.31],['Al','Aluminium',26.982,1.21,'BFA6A6',1.61],['Si','Silicon',28.085,1.11,'F0C8A0',1.9],['P','Phosphorus',30.974,1.07,'FF8000',2.19],['S','Sulfur',32.06,1.05,'FFFF30',2.58],['Cl','Chlorine',35.45,1.02,'1FF01F',3.16],['Ar','Argon',39.948,1.06,'80D1E3',0],['K','Potassium',39.098,2.03,'8F40D4',.82],['Ca','Calcium',40.078,1.76,'3DFF00',1],['Sc','Scandium',44.956,1.7,'E6E6E6',1.36],['Ti','Titanium',47.867,1.6,'BFC2C7',1.54],['V','Vanadium',50.942,1.53,'A6A6AB',1.63],['Cr','Chromium',51.996,1.39,'8A99C7',1.66],['Mn','Manganese',54.938,1.39,'9C7AC7',1.55],['Fe','Iron',55.845,1.32,'E06633',1.83],['Co','Cobalt',58.933,1.26,'F090A0',1.88],['Ni','Nickel',58.693,1.24,'50D050',1.91],['Cu','Copper',63.546,1.32,'C88033',1.9],['Zn','Zinc',65.38,1.22,'7D80B0',1.65],['Ga','Gallium',69.723,1.22,'C28F8F',1.81],['Ge','Germanium',72.63,1.2,'668F8F',2.01],['As','Arsenic',74.922,1.19,'BD80E3',2.18],['Se','Selenium',78.971,1.2,'FFA100',2.55],['Br','Bromine',79.904,1.2,'A62929',2.96],['Kr','Krypton',83.798,1.16,'5CB8D1',3],['Rb','Rubidium',85.468,2.2,'702EB0',.82],['Sr','Strontium',87.62,1.95,'00FF00',.95],['Y','Yttrium',88.906,1.9,'94FFFF',1.22],['Zr','Zirconium',91.224,1.75,'94E0E0',1.33],['Nb','Niobium',92.906,1.64,'73C2C9',1.6],['Mo','Molybdenum',95.95,1.54,'54B5B5',2.16],['Tc','Technetium',98,1.47,'3B9E9E',1.9],['Ru','Ruthenium',101.07,1.46,'248F8F',2.2],['Rh','Rhodium',102.91,1.42,'0A7D8C',2.28],['Pd','Palladium',106.42,1.39,'006985',2.2],['Ag','Silver',107.87,1.45,'C0C0C0',1.93],['Cd','Cadmium',112.41,1.44,'FFD98F',1.69],['In','Indium',114.82,1.42,'A67573',1.78],['Sn','Tin',118.71,1.39,'668080',1.96],['Sb','Antimony',121.76,1.39,'9E63B5',2.05],['Te','Tellurium',127.6,1.38,'D47A00',2.1],['I','Iodine',126.9,1.39,'940094',2.66],['Xe','Xenon',131.29,1.4,'429EB0',2.6]];
+const ELSYM={};EL.forEach((e,i)=>ELSYM[e[0].toLowerCase()]=i+1);
+function econf(z){const o=[['1s',2],['2s',2],['2p',6],['3s',2],['3p',6],['4s',2],['3d',10],['4p',6],['5s',2],['4d',10],['5p',6]];let n=z,out=[];const EX={24:'[Ar] 3d5 4s1',29:'[Ar] 3d10 4s1',41:'[Kr] 4d4 5s1',42:'[Kr] 4d5 5s1',44:'[Kr] 4d7 5s1',45:'[Kr] 4d8 5s1',46:'[Kr] 4d10',47:'[Kr] 4d10 5s1'};if(EX[z])return EX[z];o.forEach(s=>{if(n>0){const k=Math.min(n,s[1]);out.push(s[0]+k);n-=k}});return out.join(' ')}
+const D2R=Math.PI/180;
+function autobond(at,orders){const b=[];for(let i=0;i<at.length;i++)for(let j=i+1;j<at.length;j++){const d=Math.hypot(at[i][1]-at[j][1],at[i][2]-at[j][2],at[i][3]-at[j][3]),L=EL[at[i][0]-1][3]+EL[at[j][0]-1][3];if(d>.4&&d<1.15*L)b.push([i,j,(orders&&orders[i+'-'+j])||1])}return b}
+function lib(){const L=[];const add=(n,a,o,note)=>L.push({name:n,atoms:a,bonds:autobond(a,o),note});
+  const w=104.45/2*D2R;add('Water H₂O',[[8,0,0,0],[1,.9572*Math.sin(w),.9572*Math.cos(w),0],[1,-.9572*Math.sin(w),.9572*Math.cos(w),0]],0,'O–H 0.9572 Å, H–O–H 104.45° (experimental gas phase).');
+  add('Carbon dioxide CO₂',[[6,0,0,0],[8,1.16,0,0],[8,-1.16,0,0]],{'0-1':2,'0-2':2},'Linear, C=O 1.16 Å. Nonpolar overall because the two bond dipoles cancel.');
+  const t=1.087/Math.sqrt(3);add('Methane CH₄',[[6,0,0,0],[1,t,t,t],[1,t,-t,-t],[1,-t,t,-t],[1,-t,-t,t]],0,'Tetrahedral, C–H 1.087 Å, H–C–H 109.47°.');
+  const th=Math.acos(Math.sqrt(((Math.cos(106.7*D2R))+.5)/1.5)),r=1.012*Math.sin(th),h=1.012*Math.cos(th);add('Ammonia NH₃',[[7,0,0,0]].concat([0,1,2].map(k=>[1,r*Math.cos(k*2.0944),h,r*Math.sin(k*2.0944)])),0,'Trigonal pyramidal, N–H 1.012 Å, H–N–H 106.7°.');
+  add('Ethene C₂H₄',[[6,.6695,0,0],[6,-.6695,0,0],[1,.6695+1.087*Math.cos(58.7*D2R),1.087*Math.sin(58.7*D2R),0],[1,.6695+1.087*Math.cos(58.7*D2R),-1.087*Math.sin(58.7*D2R),0],[1,-.6695-1.087*Math.cos(58.7*D2R),1.087*Math.sin(58.7*D2R),0],[1,-.6695-1.087*Math.cos(58.7*D2R),-1.087*Math.sin(58.7*D2R),0]],{'0-1':2},'Planar, C=C 1.339 Å, C–H 1.087 Å.');
+  const bz=[];for(let k=0;k<6;k++)bz.push([6,1.397*Math.cos(k*60*D2R),1.397*Math.sin(k*60*D2R),0]);for(let k=0;k<6;k++)bz.push([1,2.484*Math.cos(k*60*D2R),2.484*Math.sin(k*60*D2R),0]);add('Benzene C₆H₆',bz,{'0-1':2,'2-3':2,'4-5':2},'Planar ring, all C–C 1.397 Å. Real benzene is delocalised: the alternating double bonds are a drawing convention.');
+  const g=[],a=1.42,n=4;for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++)for(const s of [[0,0],[a,0]]){const x=1.5*a*i+s[0]*0+(s[0]?a:0)*0,y=Math.sqrt(3)*a*(j+i/2);const px=1.5*a*i+(s[0]?a*.5*0+a:0)*0;const X=a*1.5*i+(s[0]?a:0),Y=a*Math.sqrt(3)*(j+i/2)+(s[0]?0:0);if(Math.hypot(X,Y)<=5.2)g.push([6,X,Y,0])}
+  add('Graphene flake (C)',g,0,'Hexagonal carbon lattice, C–C 1.42 Å. Edge atoms are not hydrogen-terminated here, so edges are idealised.');return L}
+const LIB=lib();let MC={name:LIB[0].name,atoms:LIB[0].atoms.map(a=>a.slice()),bonds:LIB[0].bonds.map(b=>b.slice()),note:LIB[0].note};
+function setMol(o){MC={name:o.name,atoms:o.atoms.map(a=>a.slice()),bonds:o.bonds.map(b=>b.slice()),note:o.note||''};MC.bonds=MC.bonds.length||o.fromFile?MC.bonds:autobond(MC.atoms)}
+function formula(at){const c={};at.forEach(a=>{const s=EL[a[0]-1][0];c[s]=(c[s]||0)+1});const k=Object.keys(c).sort((a,b)=>a==='C'?-1:b==='C'?1:a==='H'?(b==='C'?1:-1):b==='H'?1:a.localeCompare(b));const hasC=!!c.C;const ord=hasC?k:Object.keys(c).sort();return ord.map(s=>s+(c[s]>1?c[s]:'')).join('')}
+function parseMol(txt,fn){const n=fn.toLowerCase(),L=txt.split(/\r?\n/);let at=[],bd=[],name=fn.replace(/\.[^.]+$/,'');
+  const zOf=s=>ELSYM[s.replace(/[^A-Za-z]/g,'').toLowerCase()]||0;
+  if(/\.xyz$/.test(n)){const N=parseInt(L[0]);if(!(N>0))throw new Error('Not a valid XYZ file');name=L[1].trim()||name;for(let i=0;i<N;i++){const p=L[i+2].trim().split(/\s+/);const z=zOf(p[0])||+p[0];if(!z||z>EL.length)throw new Error('Unsupported element: '+p[0]);at.push([z,+p[1],+p[2],+p[3]])}}
+  else if(/\.(sdf|mol)$/.test(n)){const c=L[3];const na=parseInt(c.substr(0,3)),nb=parseInt(c.substr(3,3));if(!(na>0))throw new Error('Not a valid MOL/SDF file');name=L[0].trim()||name;for(let i=0;i<na;i++){const l=L[4+i];const z=zOf(l.substr(31,3));if(!z||z>EL.length)throw new Error('Unsupported element: '+l.substr(31,3).trim());at.push([z,+l.substr(0,10),+l.substr(10,10),+l.substr(20,10)])}for(let i=0;i<nb;i++){const l=L[4+na+i];bd.push([parseInt(l.substr(0,3))-1,parseInt(l.substr(3,3))-1,Math.min(3,parseInt(l.substr(6,3))||1)])}}
+  else if(/\.pdb$/.test(n)){L.forEach(l=>{if(/^(ATOM|HETATM)/.test(l)){const el=(l.substr(76,2).trim()||l.substr(12,4).replace(/[^A-Za-z]/g,'').slice(0,1));const z=zOf(el);if(!z||z>EL.length)return;at.push([z,+l.substr(30,8),+l.substr(38,8),+l.substr(46,8)])}});if(!at.length)throw new Error('No ATOM records found')}
+  else throw new Error('Use .xyz, .pdb, .sdf or .mol files.');
+  if(at.length>250)throw new Error('This structure has '+at.length+' atoms. The limit on phones is 250.');
+  return {name,atoms:at,bonds:bd.length?bd:autobond(at),note:'Imported from '+fn+'. Bonds '+(bd.length?'read from the file.':'detected from atom distances (single bonds only).'),fromFile:true}}
+function molecule(){
+  const m=mk('molecule','Molecule lab','nano','the molecular structure '+MC.name);const at=MC.atoms,K=.75;
+  const cx=at.reduce((s,a)=>s+a[1],0)/at.length,cy=at.reduce((s,a)=>s+a[2],0)/at.length,cz=at.reduce((s,a)=>s+a[3],0)/at.length;
+  const pos=at.map(a=>V((a[1]-cx)*K,(a[2]-cy)*K,(a[3]-cz)*K));m.radius=Math.max(2.5,Math.max(...pos.map(p=>p.length()))+1.3);m.noExplode=false;
+  const mass=at.reduce((s,a)=>s+EL[a[0]-1][2],0),nb=MC.bonds.length;
+  m.summary=MC.name+': '+formula(at)+', '+at.length+' atoms, '+nb+' bonds, molar mass '+mass.toFixed(2)+' g/mol. '+MC.note+' This is a static structure (geometry data), not a simulation.';
+  m.facts=['Ball radius is scaled from covalent radius; colours follow the common CPK/Jmol scheme.','Bond length is the distance between nuclei, in ångströms (1 Å = 0.1 nm).','Electronegativity difference tells how polar a bond is: above about 0.4 it is polar covalent.'];
+  m.quiz=[{q:'1 ångström equals...',o:['0.1 nm','1 nm','10 nm'],a:0,w:'1 Å = 10⁻¹⁰ m = 0.1 nm.'},{q:'In the CPK colour scheme, carbon is usually...',o:['Red','Grey','Blue'],a:1,w:'C is grey, O red, N blue, H white.'},{q:'A larger electronegativity difference between two bonded atoms means the bond is...',o:['More polar','Less polar','Always ionic'],a:0,w:'Bigger difference, more unequal sharing.'}];
+  m.controls=[];
+  m.build=()=>{clear(m);const nbr=at.map(()=>[]);MC.bonds.forEach(b=>{nbr[b[0]].push(b[1]);nbr[b[1]].push(b[0])});
+    at.forEach((a,i)=>{const e=EL[a[0]-1],r=Math.max(.16,e[3]*.32);const s=mesh(new THREE.SphereGeometry(r,18,14),M(parseInt(e[4],16),{roughness:.35}));s.position.copy(pos[i]);s.userData.idx=i;
+      P(m,s,e[0]+(i+1)+' · '+e[1],`Atomic number ${a[0]}, mass ${e[2]} u, electronegativity ${e[5]||'n/a'}.<br>Configuration ${econf(a[0])}.<br>Bonded to ${nbr[i].length} atom(s): ${nbr[i].map(j=>EL[at[j][0]-1][0]+(j+1)).join(', ')||'none'}.<br>Position (${a[1].toFixed(3)}, ${a[2].toFixed(3)}, ${a[3].toFixed(3)}) Å.`)});
+    const bg=new THREE.Group();let ntxt=[];MC.bonds.forEach(b=>{const A=pos[b[0]],B=pos[b[1]],d=B.clone().sub(A),n=b[2]||1;let off=V(0,.001,1).cross(d).normalize().multiplyScalar(.07);if(off.length()<.01)off=V(1,0,0).multiplyScalar(.07);
+      const offs=n===1?[0]:n===2?[-1,1]:[-1.6,0,1.6];offs.forEach(o=>bg.add(cylBetween(A.clone().addScaledVector(off,o),B.clone().addScaledVector(off,o),.035,M(0xcfd8dc,{metalness:.3}),8)));
+      const L=Math.hypot(at[b[0]][1]-at[b[1]][1],at[b[0]][2]-at[b[1]][2],at[b[0]][3]-at[b[1]][3]),dx=Math.abs((EL[at[b[0]][0]-1][5]||0)-(EL[at[b[1]][0]-1][5]||0));ntxt.push(EL[at[b[0]][0]-1][0]+(b[0]+1)+'–'+EL[at[b[1]][0]-1][0]+(b[1]+1)+': '+L.toFixed(3)+' Å, order '+n+', Δχ '+dx.toFixed(2)+(dx>=.4?' (polar)':''))});
+    if(MC.bonds.length)P(m,bg,'Bonds ('+MC.bonds.length+')',ntxt.slice(0,12).join('<br>')+(ntxt.length>12?'<br>…and '+(ntxt.length-12)+' more':''),V(0,0,0));
+    finalize(m)};
+  m.update=(dt,run)=>{if(run)m.group.rotation.y+=dt*.25};
+  m.readout=()=>`${formula(at)} · ${at.length} atoms · ${nb} bonds · M = ${mass.toFixed(3)} g/mol<br>Structure data, not a simulation. Tap an atom or the bonds for details.`;
+  return m}
+function reloadMol(){loadModel('molecule');S.ptab='mol';renderPanel()}
+const XPT=()=>MC.atoms.map(a=>EL[a[0]-1][0]+' '+a.slice(1).map(v=>(+v).toFixed(5)).join(' ')).join('\n');
+function saveTxt(name,txt){const b64=btoa(unescape(encodeURIComponent(txt)));if(window.VisionHolo&&VisionHolo.saveFile){toast(VisionHolo.saveFile(name,'text/plain',b64)?'Saved to Downloads/Vision':'Could not save',2500)}else{const a=document.createElement('a');a.href='data:text/plain;base64,'+b64;a.download=name;a.click()}}
+PR.exps=PR.exps||[];
+function renderMol(b){setTimeout(()=>{if(S.ptab==='mol'&&!b.querySelector('#glbl'))glbPanel(b)},0);const sel=S.sel&&S.sel.userData.idx!==undefined?S.sel.userData.idx:-1;
+  b.innerHTML=`<h3>Molecule studio</h3><div class="sub">${esc(MC.name)} · ${formula(MC.atoms)}</div><div class="sub">LIBRARY (idealised standard geometries)</div><div class="row" style="flex-wrap:wrap">${LIB.map((x,i)=>`<button class="chip ${MC.name===x.name?'on':''}" data-i="${i}">${esc(x.name)}</button>`).join('')}</div>
+  <div class="row" style="margin-top:6px"><button class="btn sm" id="mimp">Import .xyz .pdb .sdf .mol</button><input type="file" id="mfile" accept=".xyz,.pdb,.sdf,.mol" style="display:none"><button class="btn sm" id="mexp">Export XYZ</button></div>
+  <div class="sub" style="margin-top:8px">EDIT</div><div class="row"><select id="mel" style="background:#0a1a24;color:#fff;border:1px solid #1d4a5c;border-radius:8px;padding:6px">${EL.map((e,i)=>`<option value="${i+1}" ${i===5?'selected':''}>${e[0]} ${e[1]}</option>`).join('')}</select><button class="btn sm" id="madd">Add atom</button><button class="btn sm" id="mdel" ${sel<0?'disabled':''}>Delete selected</button></div><div class="sub">Add places the atom 1.5 Å from the selected atom (or the origin) and re-detects bonds from distances. Bond orders are kept only for existing bonds.</div>
+  <div class="sub" style="margin-top:8px">EXPERIMENT NOTES</div><textarea id="mnote" rows="2" style="width:100%;background:#0a1a24;color:#fff;border:1px solid #1d4a5c;border-radius:8px;padding:6px" placeholder="Observations…"></textarea><div class="row"><button class="btn sm" id="msave">Save experiment</button></div>
+  ${PR.exps.length?'<div class="sub">SAVED EXPERIMENTS</div>'+PR.exps.map((x,i)=>`<div class="box" style="margin:3px 0;padding:6px 8px"><b>${esc(x.name)}</b> · ${new Date(x.t).toLocaleDateString()}<br>${esc(x.note||'')}<br><button class="btn sm" data-ld="${i}">Open</button><button class="btn sm" data-rp="${i}">Report</button><button class="btn sm" data-dx="${i}">Delete</button></div>`).join(''):''}`;
+  b.querySelectorAll('[data-i]').forEach(x=>x.onclick=()=>{setMol(LIB[+x.dataset.i]);reloadMol()});
+  $('#mimp').onclick=()=>$('#mfile').click();$('#mfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{setMol(parseMol(await f.text(),f.name));reloadMol()}catch(er){toast(String(er.message||er),4000)}};
+  $('#mexp').onclick=()=>saveTxt(MC.name.replace(/\W+/g,'_')+'.xyz',MC.atoms.length+'\n'+MC.name+' exported by VISION NANO\n'+XPT()+'\n');
+  $('#madd').onclick=()=>{if(MC.atoms.length>=250){toast('Atom limit reached (250)',2500);return}const z=+$('#mel').value,base=sel>=0?MC.atoms[sel]:[0,0,0,0],ang=MC.atoms.length*2.4;MC.atoms.push([z,base[1]+1.5*Math.cos(ang),base[2]+1.5*Math.sin(ang),base[3]+(sel>=0?0:0)]);const old=new Map(MC.bonds.map(x=>[x[0]+'-'+x[1],x[2]]));MC.bonds=autobond(MC.atoms).map(x=>[x[0],x[1],old.get(x[0]+'-'+x[1])||1]);reloadMol()};
+  $('#mdel').onclick=()=>{if(sel<0)return;MC.atoms.splice(sel,1);MC.bonds=MC.bonds.filter(x=>x[0]!==sel&&x[1]!==sel).map(x=>[x[0]>sel?x[0]-1:x[0],x[1]>sel?x[1]-1:x[1],x[2]]);S.sel=null;reloadMol()};
+  $('#msave').onclick=()=>{PR.exps.unshift({t:Date.now(),name:MC.name,note:$('#mnote').value,atoms:MC.atoms,bonds:MC.bonds,src:MC.note});PR.exps=PR.exps.slice(0,15);save();renderMol(b)};
+  b.querySelectorAll('[data-ld]').forEach(x=>x.onclick=()=>{const e=PR.exps[+x.dataset.ld];setMol({name:e.name,atoms:e.atoms,bonds:e.bonds,note:e.src,fromFile:true});reloadMol()});
+  b.querySelectorAll('[data-dx]').forEach(x=>x.onclick=()=>{PR.exps.splice(+x.dataset.dx,1);save();renderMol(b)});
+  b.querySelectorAll('[data-rp]').forEach(x=>x.onclick=()=>{const e=PR.exps[+x.dataset.rp],mass=e.atoms.reduce((s,a)=>s+EL[a[0]-1][2],0);saveTxt('VISION_NANO_report_'+e.name.replace(/\W+/g,'_')+'.txt',`VISION NANO EXPERIMENT REPORT\nStructure: ${e.name}\nFormula: ${formula(e.atoms)}\nAtoms: ${e.atoms.length}  Bonds: ${e.bonds.length}  Molar mass: ${mass.toFixed(3)} g/mol\nDate: ${new Date(e.t).toLocaleString()}\nSource: ${e.src}\nObservations: ${e.note||'none'}\n\nNOTE: This is a static structure from geometry data, not a molecular dynamics or quantum simulation.\n\nCoordinates (Å):\n${e.atoms.map(a=>EL[a[0]-1][0]+' '+a.slice(1).map(v=>(+v).toFixed(5)).join(' ')).join('\n')}\n`)})}
+
+/* ---------- VISION NANO phase 2 ---------- */
+function mdlab(){
+  const m=mk('md','Molecular dynamics (argon)','nano','a classical molecular dynamics simulation of liquid and gas argon (Lennard-Jones)');m.radius=4.6;m.noExplode=true;m.vals={T:100,rho:.8};
+  const N=64,sg=3.405,EPS=119.8,TAU=2.156,DT=.004;let x,v,f,L=1,pe=0,vir=0,tsim=0,sph=[],ke=0,Tnow=0,pr=0;
+  m.controls=[{id:'T',label:'Thermostat target (K)',min:20,max:300,step:5,fmt:v=>v+' K'},{id:'rho',label:'Density ρ* (N σ³ / V)',min:.1,max:1.05,step:.05,fmt:v=>(+v).toFixed(2)}];
+  m.summary='SIMULATION: 64 argon atoms in a periodic box, Lennard-Jones forces (ε/k = 119.8 K, σ = 3.405 Å), velocity-Verlet integration, 8.6 fs time step, Berendsen thermostat. Try ρ* 0.8 at 85–100 K (liquid) and ρ* 0.1 at 300 K (gas).';
+  m.facts=['Temperature comes from kinetic energy: ½·m·⟨v²⟩ = (3/2)·k·T per atom.','The Lennard-Jones potential is repulsive up close and weakly attractive at longer range: U = 4ε[(σ/r)¹² − (σ/r)⁶].','This is a classical model with only 64 atoms, so numbers are noisy and only qualitatively like real argon.','Lowering T at high density makes atoms vibrate around fixed sites, like a solid.'];
+  m.quiz=[{q:'In molecular dynamics, temperature is calculated from...',o:['Atom colours','Kinetic energy of the atoms','Box size only'],a:1,w:'⟨KE⟩ = (3/2) k T per atom.'},{q:'Raising the thermostat target makes atoms move...',o:['Faster on average','Slower','The same'],a:0,w:'Higher T means higher mean kinetic energy.'},{q:'This simulation uses which force model?',o:['Quantum mechanics','Lennard-Jones','Gravity'],a:1,w:'A simple classical pair potential.'}];
+  const gauss=()=>Math.sqrt(-2*Math.log(Math.random()+1e-12))*Math.cos(6.2831853*Math.random());
+  const force=()=>{f.fill(0);pe=0;vir=0;const rc2=6.25,uc=4*(Math.pow(2.5,-12)-Math.pow(2.5,-6));for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){let dx=x[3*i]-x[3*j],dy=x[3*i+1]-x[3*j+1],dz=x[3*i+2]-x[3*j+2];dx-=L*Math.round(dx/L);dy-=L*Math.round(dy/L);dz-=L*Math.round(dz/L);const r2=dx*dx+dy*dy+dz*dz;if(r2<rc2){const s2=1/r2,s6=s2*s2*s2,ff=24*s2*(2*s6*s6-s6);pe+=4*s6*(s6-1)-uc;vir+=ff*r2;f[3*i]+=ff*dx;f[3*i+1]+=ff*dy;f[3*i+2]+=ff*dz;f[3*j]-=ff*dx;f[3*j+1]-=ff*dy;f[3*j+2]-=ff*dz}}};
+  const kin=()=>{let s=0;for(let i=0;i<3*N;i++)s+=v[i]*v[i];ke=.5*s;Tnow=2*ke/(3*N-3)};
+  const init=()=>{L=Math.cbrt(N/m.vals.rho);x=new Float64Array(3*N);v=new Float64Array(3*N);f=new Float64Array(3*N);const a=L/4;let k=0;for(let i=0;i<4;i++)for(let j=0;j<4;j++)for(let l=0;l<4;l++){x[k++]=(i+.5)*a;x[k++]=(j+.5)*a;x[k++]=(l+.5)*a}
+    const T0=m.vals.T/EPS;for(let i=0;i<3*N;i++)v[i]=gauss()*Math.sqrt(T0);for(let d=0;d<3;d++){let s=0;for(let i=0;i<N;i++)s+=v[3*i+d];for(let i=0;i<N;i++)v[3*i+d]-=s/N}kin();const sc=Math.sqrt(T0/Tnow);for(let i=0;i<3*N;i++)v[i]*=sc;tsim=0;force();kin()};
+  const step=()=>{for(let i=0;i<3*N;i++){v[i]+=.5*DT*f[i];x[i]+=DT*v[i];x[i]-=L*Math.floor(x[i]/L)}force();for(let i=0;i<3*N;i++)v[i]+=.5*DT*f[i];kin();const lam=Math.sqrt(1+(DT/.1)*(m.vals.T/EPS/Tnow-1));for(let i=0;i<3*N;i++)v[i]*=Math.min(1.1,Math.max(.9,lam));tsim+=DT;pr=(N*Tnow+vir/3)/(L*L*L)};
+  m.build=()=>{clear(m);init();sph=[];const g=new THREE.Group();for(let i=0;i<N;i++){const s=mesh(new THREE.SphereGeometry(.17,12,10),M(0x00e5ff,{emissive:0x003344}));g.add(s);sph.push(s)}
+    P(m,g,'Argon atoms (64)','Each sphere is one argon atom, drawn about half its Lennard-Jones diameter. Colour shows speed: blue slow, red fast.',V(0,0,0));
+    const box=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(3,3,3)),new THREE.LineBasicMaterial({color:0x4a7a8c}));P(m,box,'Periodic box','Box side = '+(L*sg/10).toFixed(2)+' nm. Atoms leaving one face re-enter on the opposite face (periodic boundary conditions).',V(0,0,0));finalize(m)};
+  m.set=(id)=>{if(id==='rho')m.build()};
+  m.update=(dt,run)=>{if(!x)return;if(run)for(let k=0;k<4;k++)step();const sc=3/L;for(let i=0;i<N;i++){setBase(sph[i],(x[3*i]-L/2)*sc,(x[3*i+1]-L/2)*sc,(x[3*i+2]-L/2)*sc);const sp=Math.hypot(v[3*i],v[3*i+1],v[3*i+2])/Math.sqrt(3*Math.max(Tnow,.05)),q=Math.min(1,sp/2);sph[i].material.color.setRGB(.1+.9*q,.5*(1-Math.abs(q-.5)*2)+.2,1-.9*q)}};
+  m.readout=()=>`SIMULATION · t = ${(tsim*TAU).toFixed(2)} ps · T = ${(Tnow*EPS).toFixed(0)} K (target ${m.vals.T})<br>PE ${(pe/N*.9963).toFixed(2)} kJ/mol/atom · KE ${(ke/N*.9963).toFixed(2)} · pressure ≈ ${(pr*419).toFixed(0)} bar`;
+  return m}
+function scope(){
+  const m=mk('scope','Virtual microscope','nano','a virtual microscope zooming from millimetres down to atoms');m.radius=3.2;m.noExplode=true;m.vals={e:-5};
+  m.controls=[{id:'e',label:'Field of view',min:-9.7,max:-3.3,step:.1,fmt:v=>fov(+v)}];
+  const fov=e=>{const n=Math.pow(10,e)*1e9;return n>=1e6?(n/1e6).toFixed(n>=1e7?0:1)+' mm':n>=1e3?(n/1e3).toFixed(n>=1e4?0:1)+' µm':n>=1?n.toFixed(n>=10?0:1)+' nm':(n*10).toFixed(1)+' Å'};
+  m.summary='Zoom from millimetres to atoms. This is a VISUAL DEMONSTRATION: the specimen shown at each scale is a simplified drawing sized to fill the view, while the field of view, scale bar and quoted sizes are real.';
+  m.facts=['A human hair is about 70 µm wide.','An E. coli bacterium is about 2 µm long and 0.5 µm wide.','A typical virus such as influenza is roughly 100 nm across.','DNA is about 2 nm wide, and one helix turn is 3.4 nm long.','A carbon–carbon bond is about 0.14 nm (1.4 Å).'];
+  m.quiz=[{q:'How many nanometres are in one micrometre?',o:['10','100','1000'],a:2,w:'1 µm = 1000 nm.'},{q:'Which is smallest?',o:['A virus','A DNA double helix width','A bacterium'],a:1,w:'DNA is about 2 nm wide.'},{q:'A carbon–carbon bond is about...',o:['0.14 nm','14 nm','140 nm'],a:0,w:'1.4 Å = 0.14 nm.'}];
+  const Z=[[-4.8,'Tissue cells','Animal cells are about 10–30 µm across. Drawn as spheres with a nucleus.'],[-6.2,'Bacteria','Rod-shaped bacteria such as E. coli: about 2 µm long, 0.5 µm wide.'],[-7.6,'Virus particle','A virus capsid is typically 20–300 nm; influenza is about 100 nm. Drawn as an icosahedron with surface proteins.'],[-8.9,'DNA double helix','2 nm wide, 3.4 nm per full turn, 10 base pairs per turn.'],[-12,'Carbon ring','Six carbon atoms about 0.14 nm apart: the hexagon found in graphene and benzene.']];
+  let gs=[];
+  m.build=()=>{clear(m);gs=[];const S1=M(0x2a9df4,{transparent:true,opacity:.8}),S2=M(0xffd23f);
+    let g=new THREE.Group();for(let i=0;i<7;i++){const a=i*.9,r=i?1.1:0,c=mesh(new THREE.SphereGeometry(.65,20,16),S1);c.position.set(r*Math.cos(a),r*Math.sin(a)*.8,(i%2)*.4);g.add(c);const n=mesh(new THREE.SphereGeometry(.22,12,10),S2);n.position.copy(c.position);g.add(n)}gs.push(g);
+    g=new THREE.Group();for(let i=0;i<6;i++){const c=mesh(new THREE.CapsuleGeometry?new THREE.CapsuleGeometry(.18,.7,6,10):new THREE.CylinderGeometry(.18,.18,.9,10),M(0x7bdc65));c.position.set((i%3-1)*1.1,(i/3|0)*1.1-.55,0);c.rotation.z=i*.9;g.add(c)}gs.push(g);
+    g=new THREE.Group();const ic=mesh(new THREE.IcosahedronGeometry(1.1,1),M(0xff6b6b,{flatShading:true}));g.add(ic);const pa=ic.geometry.attributes.position;for(let i=0;i<pa.count;i+=6){const p=V(pa.getX(i),pa.getY(i),pa.getZ(i)),sp=mesh(new THREE.ConeGeometry(.07,.3,6),M(0xffd1d1));sp.position.copy(p.clone().multiplyScalar(1.1));sp.quaternion.setFromUnitVectors(V(0,1,0),p.clone().normalize());g.add(sp)}gs.push(g);
+    g=new THREE.Group();for(let i=0;i<44;i++){const t=i*.32-7,A=V(.55*Math.cos(t),t*.2,.55*Math.sin(t)),B=V(.55*Math.cos(t+Math.PI),t*.2,.55*Math.sin(t+Math.PI));[A,B].forEach((p,k)=>{const s=mesh(new THREE.SphereGeometry(.09,8,6),M(k?0x00e5ff:0xff4081));s.position.copy(p);g.add(s)});if(i%2===0)g.add(cylBetween(A,B,.025,M(0xdddddd),6))}gs.push(g);
+    g=new THREE.Group();const cs=[];for(let k=0;k<6;k++){const a=k*Math.PI/3,c=mesh(new THREE.SphereGeometry(.28,16,12),M(0x909090));c.position.set(1.4*Math.cos(a),1.4*Math.sin(a),0);g.add(c);cs.push(c.position.clone())}for(let k=0;k<6;k++)g.add(cylBetween(cs[k],cs[(k+1)%6],.06,M(0xcfd8dc),8));gs.push(g);
+    gs.forEach((q,i)=>P(m,q,Z[i][1],Z[i][2],V(0,0,0)));finalize(m)};
+  m.update=(dt,run)=>{const e=m.vals.e;let k=0;for(let i=0;i<Z.length;i++)if(e>=Z[i][0]){k=i;break;}else k=i;gs.forEach((q,i)=>{q.visible=i===k;if(run&&i===k)q.rotation.y+=dt*.4})};
+  m.readout=()=>{const e=m.vals.e,i=Z.findIndex(z=>e>=z[0]);const k=i<0?Z.length-1:i;return `Field of view ${fov(e)} · scale bar (1/5 of view) ${fov(e-.699)}<br>Showing: ${Z[k][1]} — ${Z[k][2]}<br>Visual demonstration: shapes are simplified, sizes quoted are real.`};
+  return m}
+function nanobot(){
+  const m=mk('nanobot','Nanorobot designer','nano','a conceptual nanorobot for medicine and its physics at small scale');m.radius=3.4;m.vals={d:200,arms:4,v:20};
+  m.controls=[{id:'d',label:'Body diameter (nm)',min:50,max:1000,step:10,fmt:v=>v+' nm'},{id:'arms',label:'Sensor arms',min:2,max:8,step:1,fmt:v=>v},{id:'v',label:'Swim speed (µm/s)',min:1,max:100,step:1,fmt:v=>v+' µm/s'}];
+  m.summary='CONCEPTUAL DESIGN (no working nanorobot like this exists yet). The physics readouts are real: at this size viscosity dominates (Reynolds number ≪ 1) and Brownian motion constantly knocks the robot around.';
+  m.facts=['At low Reynolds number, a swimmer stops the instant it stops pushing (no coasting).','A reciprocal back-and-forth motion cannot propel you (the scallop theorem), so tiny swimmers use helical tails.','Brownian motion shrinks with size: D = kT / (6πηr).','Real micro-swimmers today include magnetic helical micromotors and bacteria-driven carriers, typically micrometres in size.'];
+  m.quiz=[{q:'Why do nanoscale swimmers use a corkscrew-like tail?',o:['It looks faster','Back-and-forth motion cannot propel at low Reynolds number','Water is thicker than honey'],a:1,w:'The scallop theorem rules out reciprocal motion.'},{q:'A smaller robot has Brownian motion that is...',o:['Stronger','Weaker','Unchanged'],a:0,w:'D scales as 1/r.'},{q:'A very low Reynolds number means...',o:['Inertia dominates','Viscosity dominates','Gravity dominates'],a:1,w:'Re compares inertial to viscous forces.'}];
+  m.build=()=>{clear(m);const n=m.vals.arms;
+    const body=mesh(new THREE.SphereGeometry(1,28,20),M(0x2a9df4,{metalness:.5,transparent:true,opacity:.9}));P(m,body,'Body','Hull of diameter '+m.vals.d+' nm (conceptual: biocompatible shell).',V(0,0,0));
+    const pay=mesh(new THREE.SphereGeometry(.55,20,16),M(0xffd23f,{emissive:0x553300}));P(m,pay,'Payload bay','Would hold a drug or a sensing agent. Conceptual.',V(0,0,0));
+    const arms=new THREE.Group();for(let i=0;i<n;i++){const a=i*2*Math.PI/n,p=V(Math.cos(a),Math.sin(a),0),c=cylBetween(p.clone().multiplyScalar(.95),p.clone().multiplyScalar(1.7),.05,M(0xcfd8dc),8);arms.add(c);const t=mesh(new THREE.SphereGeometry(.11,10,8),M(0x00e5ff,{emissive:0x006677}));t.position.copy(p.multiplyScalar(1.75));arms.add(t)}P(m,arms,'Sensor arms ('+n+')','Conceptual receptors tipped with binding sites for a target molecule.',V(0,1,0));
+    const pts=[];for(let i=0;i<=80;i++){const t=i/80*6*Math.PI;pts.push(V(-1.1-i*.035,.28*Math.cos(t),.28*Math.sin(t)))}
+    const tail=mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),120,.045,8),M(0xff4081));P(m,tail,'Helical tail','A rotating helix (driven by an external magnetic field in real micro-swimmers) converts rotation into thrust.',V(-1,0,0));finalize(m)};
+  m.set=()=>m.build();
+  m.update=(dt,run)=>{if(run&&m.parts[3])m.parts[3].rotation.x+=dt*6};
+  m.readout=()=>{const kT=1.380649e-23*298.15,eta=.00089,r=m.vals.d*1e-9/2,D=kT/(6*Math.PI*eta*r),Dr=kT/(8*Math.PI*eta*r**3),rms=Math.sqrt(6*D)*1e6,run=m.vals.v,Re=997*(run*1e-6)*(m.vals.d*1e-9)/eta;return `Water 25 °C · Reynolds number ≈ ${Re.toExponential(1)} (viscosity dominates)<br>Diffusion D = ${(D*1e12).toFixed(2)} µm²/s · random drift in 1 s ≈ ${rms.toFixed(2)} µm vs swimming ${run} µm<br>Direction memory time ≈ ${(1/(2*Dr)).toFixed(1)} s · conceptual design, real physics`};
+  return m}
+function qdot(){
+  const m=mk('qdot','Quantum dot (CdSe)','nano','a CdSe semiconductor quantum dot whose colour depends on its size');m.radius=3;m.noExplode=true;m.vals={d:5};
+  m.controls=[{id:'d',label:'Diameter (nm)',min:2,max:10,step:.1,fmt:v=>(+v).toFixed(1)+' nm'}];
+  m.summary='Smaller quantum dots confine the electron and hole more, raising the energy gap and shifting the emitted light toward blue. Estimated with the Brus equation for CdSe (approximate: real dots differ by tens of nm).';
+  m.facts=['Brus equation: E = Eg + ħ²π²/(2R²)·(1/mₑ + 1/m_h) − 1.8e²/(4πε₀εR).','Bulk CdSe gap is 1.74 eV (about 713 nm, deep red).','Bigger dots emit redder light, smaller dots bluer light.','Quantum dots are used in display screens and biological imaging.'];
+  m.quiz=[{q:'Making a quantum dot smaller shifts its light toward...',o:['Red','Blue','No change'],a:1,w:'More confinement raises the energy.'},{q:'Photon energy and wavelength are related by...',o:['λ = 1240 / E (nm, eV)','λ = E × 1240','λ = E²'],a:0,w:'E = hc/λ gives λ(nm) ≈ 1239.8 / E(eV).'},{q:'Why is the Brus model only approximate?',o:['It ignores confinement','It assumes simple parabolic bands and a sphere','It uses the wrong constant c'],a:1,w:'Real band structure and surface effects add corrections.'}];
+  const calc=()=>{const R=m.vals.d/2,me=.13,mh=.45,eps=10,conf=Math.PI**2*.0381/(R*R)*(1/me+1/mh),coul=1.8*1.44/(eps*R),E=1.74+conf-coul;return {conf,coul,E,lam:1239.84/E,aB:eps/(me*mh/(me+mh))*.0529}};
+  const rgb=l=>{let r=0,g=0,b=0;if(l<380)l=380;if(l>750)l=750;if(l<440){r=(440-l)/60;b=1}else if(l<490){g=(l-440)/50;b=1}else if(l<510){g=1;b=(510-l)/20}else if(l<580){r=(l-510)/70;g=1}else if(l<645){r=1;g=(645-l)/65}else r=1;return [r,g,b]};
+  let core;m.build=()=>{clear(m);const c=calc(),[r,g,b]=rgb(c.lam),R=.8+m.vals.d*.14;core=mesh(new THREE.SphereGeometry(R,32,24),M(0x000000,{emissive:new THREE.Color(r,g,b),emissiveIntensity:1.1,transparent:true,opacity:.95}));core.material.color.setRGB(r*.3,g*.3,b*.3);P(m,core,'CdSe core','Semiconductor nanocrystal. Emission colour (approx. '+c.lam.toFixed(0)+' nm) is set by its size.',V(0,0,0));
+    const sh=mesh(new THREE.SphereGeometry(R*1.25,24,18),M(0xaaaaaa,{transparent:true,opacity:.14}));P(m,sh,'Ligand shell','Organic molecules on the surface keep the dots separate and stable in a liquid.',V(0,1,0));finalize(m)};
+  m.set=()=>m.build();m.update=(dt,run)=>{if(run&&core)core.rotation.y+=dt*.3};
+  m.readout=()=>{const c=calc();return `Gap ${c.E.toFixed(2)} eV → emission ≈ ${c.lam.toFixed(0)} nm<br>Bulk 1.74 eV + confinement ${c.conf.toFixed(2)} − Coulomb ${c.coul.toFixed(2)} eV · exciton Bohr radius ≈ ${c.aB.toFixed(1)} nm<br>Brus-equation estimate, not a measurement`};
+  return m}
+/* ---------- offline GLB library (IndexedDB) ---------- */
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('vnano',1);r.onupgradeneeded=()=>r.result.createObjectStore('glb',{keyPath:'name'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function saveGlb(name,buf){try{const d=await idb();d.transaction('glb','readwrite').objectStore('glb').put({name,buf,t:Date.now()})}catch(e){}}
+async function listGlb(){try{const d=await idb();return await new Promise(r=>{const q=d.transaction('glb').objectStore('glb').getAll();q.onsuccess=()=>r(q.result);q.onerror=()=>r([])})}catch(e){return[]}}
+async function delGlb(name){const d=await idb();d.transaction('glb','readwrite').objectStore('glb').delete(name)}
+function glbPanel(b){const box=document.createElement('div');box.innerHTML='<div class="sub" style="margin-top:8px">OFFLINE 3D MODELS (saved on this device)</div><div id="glbl" class="sub">Load a .glb with the file button and it is kept here for offline use.</div>';b.appendChild(box);
+  listGlb().then(l=>{if(!l.length)return;const el=box.querySelector('#glbl');el.innerHTML=l.map((x,i)=>`<div class="box" style="margin:3px 0;padding:6px 8px">${esc(x.name)} · ${(x.buf.byteLength/1048576).toFixed(1)} MB<br><button class="btn sm" data-g="${i}">Open</button><button class="btn sm" data-x="${i}">Delete</button></div>`).join('');
+    el.querySelectorAll('[data-g]').forEach(x=>x.onclick=()=>{const it=l[+x.dataset.g];new GLTFLoader().parse(it.buf.slice(0),'',g=>{loadModel(null,fromGltf(g,it.name));toast('Loaded '+it.name)},er=>toast('Could not read model',3000))});
+    el.querySelectorAll('[data-x]').forEach(x=>x.onclick=async()=>{await delGlb(l[+x.dataset.x].name);renderMol(b)})})}
+
+/* ---------- VISION NANO phase 3: quantum chemistry + nanorobotics ---------- */
+const BOHR=.529177210903;
+const STO=[[2.227660584,.4057711562,.1098175104],[.15432897,.53532814,.44463454]];
+function erf(x){if(x>6)return 1;let s=0,t=x;for(let n=0;n<80;n++){s+=t/(2*n+1);t*=-x*x/(n+1)}return 2/Math.sqrt(Math.PI)*s}
+const F0=t=>t<1e-9?1:.5*Math.sqrt(Math.PI/t)*erf(Math.sqrt(t));
+function jacobi(A){const n=A.length,V=A.map((r,i)=>r.map((_,j)=>+(i===j))),a=A.map(r=>r.slice());for(let it=0;it<60;it++){let p=0,q=1,mx=0;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(Math.abs(a[i][j])>mx){mx=Math.abs(a[i][j]);p=i;q=j}if(mx<1e-13)break;const th=.5*Math.atan2(2*a[p][q],a[q][q]-a[p][p]),c=Math.cos(th),s=Math.sin(th);for(let k=0;k<n;k++){const x=a[k][p],y=a[k][q];a[k][p]=c*x-s*y;a[k][q]=s*x+c*y}for(let k=0;k<n;k++){const x=a[p][k],y=a[q][k];a[p][k]=c*x-s*y;a[q][k]=s*x+c*y}for(let k=0;k<n;k++){const x=V[k][p],y=V[k][q];V[k][p]=c*x-s*y;V[k][q]=s*x+c*y}}return {e:a.map((r,i)=>r[i]),v:V}}
+const mm0=(A,Bm)=>A.map((r,i)=>Bm[0].map((_,j)=>r.reduce((s,_,k)=>s+A[i][k]*Bm[k][j],0))),tr0=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+function rhf(nuc,nel){ // nuc: [{Z,zeta,pos:[x,y,z] bohr}] ; s-type STO-3G, closed shell
+  const B=nuc.map(a=>({c:a.pos,al:STO[0].map(e=>e*a.zeta*a.zeta),d:STO[1].map((d,k)=>d*Math.pow(2*STO[0][k]*a.zeta*a.zeta/Math.PI,.75))})),n=B.length;
+  const R2=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;const Z=()=>Array.from({length:n},()=>new Array(n).fill(0));
+  const S=Z(),H=Z();for(let i=0;i<n;i++)for(let j=0;j<n;j++){let s=0,h=0;B[i].al.forEach((a,k)=>B[j].al.forEach((b,l)=>{const p=a+b,r2=R2(B[i].c,B[j].c),w=B[i].d[k]*B[j].d[l],ov=Math.pow(Math.PI/p,1.5)*Math.exp(-a*b/p*r2);s+=w*ov;h+=w*a*b/p*(3-2*a*b/p*r2)*ov;const P=B[i].c.map((x,m)=>(a*x+b*B[j].c[m])/p);nuc.forEach(c=>{h-=w*c.Z*2*Math.PI/p*Math.exp(-a*b/p*r2)*F0(p*R2(P,c.pos))})}));S[i][j]=s;H[i][j]=h}
+  const E=new Float64Array(n**4),ix=(i,j,k,l)=>((i*n+j)*n+k)*n+l;
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++)for(let k=0;k<n;k++)for(let l=0;l<n;l++){let s=0;B[i].al.forEach((a,ia)=>B[j].al.forEach((b,ib)=>{const p=a+b,P=B[i].c.map((x,m)=>(a*x+b*B[j].c[m])/p),e1=Math.exp(-a*b/p*R2(B[i].c,B[j].c)),w1=B[i].d[ia]*B[j].d[ib];B[k].al.forEach((c,ic)=>B[l].al.forEach((d,id)=>{const q=c+d,Q=B[k].c.map((x,m)=>(c*x+d*B[l].c[m])/q);s+=w1*B[k].d[ic]*B[l].d[id]*2*Math.pow(Math.PI,2.5)/(p*q*Math.sqrt(p+q))*e1*Math.exp(-c*d/q*R2(B[k].c,B[l].c))*F0(p*q/(p+q)*R2(P,Q))}))}));E[ix(i,j,k,l)]=s}
+  const sv=jacobi(S),X=Z();if(nel===1){}
+for(let i=0;i<n;i++)for(let j=0;j<n;j++){let s=0;for(let k=0;k<n;k++)s+=sv.v[i][k]*sv.v[j][k]/Math.sqrt(sv.e[k]);X[i][j]=s}
+  const mm=(A,Bm)=>A.map((r,i)=>Bm[0].map((_,j)=>r.reduce((s,_,k)=>s+A[i][k]*Bm[k][j],0))),tr=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+  if(nel===1){const ev=jacobi(mm0(mm0(tr0(X),H),X));return {E:Math.min(...ev.e),Eel:Math.min(...ev.e),Enn:0,eps:ev.e,C:null,B}}
+  let P=Z(),Eold=0,eps=[],C=null,Eel=0;const occ=nel/2;
+  for(let it=0;it<80;it++){const F=Z();for(let i=0;i<n;i++)for(let j=0;j<n;j++){let g=0;for(let k=0;k<n;k++)for(let l=0;l<n;l++)g+=P[k][l]*(E[ix(i,j,k,l)]-.5*E[ix(i,l,k,j)]);F[i][j]=H[i][j]+g}
+    Eel=0;for(let i=0;i<n;i++)for(let j=0;j<n;j++)Eel+=.5*P[i][j]*(H[i][j]+F[i][j]);
+    const ev=jacobi(mm(mm(tr(X),F),X)),ord=ev.e.map((e,i)=>i).sort((a,b)=>ev.e[a]-ev.e[b]);eps=ord.map(i=>ev.e[i]);const Cp=ev.v.map(r=>ord.map(i=>r[i]));C=mm(X,Cp);
+    P=Z();for(let i=0;i<n;i++)for(let j=0;j<n;j++)for(let k=0;k<occ;k++)P[i][j]+=2*C[i][k]*C[j][k];if(it>0&&Math.abs(Eel-Eold)<1e-11)break;Eold=Eel}
+  let Enn=0;for(let a=0;a<nuc.length;a++)for(let b=a+1;b<nuc.length;b++)Enn+=nuc[a].Z*nuc[b].Z/Math.sqrt(R2(nuc[a].pos,nuc[b].pos));
+  return {E:Eel+Enn,Eel,Enn,eps,C,B}}
+const QS=[{name:'H₂',el:[['H',1,1.24],['H',1,1.24]],nel:2,pos:R=>[[-R/2,0,0],[R/2,0,0]],ref:'H + H'},{name:'HeH⁺',el:[['He',2,1.69],['H',1,1.24]],nel:2,pos:R=>[[-R/2,0,0],[R/2,0,0]],ref:'He + H⁺'},{name:'H₃⁺',el:[['H',1,1.24],['H',1,1.24],['H',1,1.24]],nel:2,pos:R=>[[R/Math.sqrt(3),0,0],[-R/(2*Math.sqrt(3)),R/2,0],[-R/(2*Math.sqrt(3)),-R/2,0]],ref:null}];
+const qchemSolve=(s,RA)=>{const pos=QS[s].pos(RA/BOHR);return rhf(QS[s].el.map((e,i)=>({Z:e[1],zeta:e[2],pos:pos[i]})),QS[s].nel)};
+const atomE=(z,zeta,ne)=>rhf([{Z:z,zeta,pos:[0,0,0]}],ne).E;
+function qchem(){
+  const m=mk('qchem','Quantum chemistry (HF)','nano','ab initio Hartree–Fock quantum chemistry with the STO-3G basis');m.radius=3;m.noExplode=true;m.vals={s:0,R:.74};let scan={};
+  m.controls=[{id:'s',label:'Molecule',min:0,max:2,step:1,fmt:v=>QS[v].name},{id:'R',label:'Bond length (Å)',min:.4,max:3,step:.02,fmt:v=>(+v).toFixed(2)+' Å'}];
+  m.summary='CALCULATION: restricted Hartree–Fock with the minimal STO-3G basis, solved live on your phone. The cloud shows the lowest molecular orbital (cyan positive, magenta negative phase). This is a real quantum-chemistry method, but a very small basis: energies are qualitative, not chemically accurate.';
+  m.facts=['Hartree–Fock treats each electron as moving in the average field of the others (mean-field approximation).','STO-3G represents each atomic orbital by 3 Gaussians, which makes integrals cheap but the result rough.','The bond length that minimises the total energy is the predicted equilibrium geometry.','Restricted HF fails when a bond is stretched far apart: H₂ goes to a wrong ionic/covalent mixture instead of two H atoms.'];
+  m.quiz=[{q:'What does the Hartree–Fock method approximate?',o:['Nuclei as waves','Electron–electron repulsion as an average field','Gravity between atoms'],a:1,w:'Each electron feels the mean field of the others.'},{q:'A lower total energy at a given geometry means the structure is...',o:['Less stable','More stable','Unrelated'],a:1,w:'The geometry with minimum energy is the most stable.'},{q:'Why does the H₂ curve look wrong at very large separation?',o:['The basis is too big','Restricted HF cannot describe bond breaking','Hydrogen is a gas'],a:1,w:'RHF forces both electrons into one orbital.'}];
+  let pts,nu=[];
+  m.build=()=>{clear(m);const s=m.vals.s,R=m.vals.R,r=qchemSolve(s,R),pos=QS[s].pos(R/BOHR);
+    const grp=new THREE.Group(),K=1.3/BOHR*.7;pos.forEach((p,i)=>{const e=QS[s].el[i][0],sp=mesh(new THREE.SphereGeometry(e==='He'?.2:.15,16,12),M(e==='He'?0xd9ffff:0xffffff));sp.position.set(p[0]*K*BOHR/1.0*0+p[0]*K,p[1]*K,p[2]*K);grp.add(sp)});P(m,grp,'Nuclei','Nuclei are held fixed at the chosen geometry (Born–Oppenheimer approximation).',V(0,0,0));
+    const c=r.C.map(row=>row[0]),B=r.B,NP=2600,ar=[],col=[];let mx=0;const psi=(x,y,z)=>{let t=0;B.forEach((b,i)=>{const r2=(x-b.c[0])**2+(y-b.c[1])**2+(z-b.c[2])**2;let g=0;b.al.forEach((a,k)=>g+=b.d[k]*Math.exp(-a*r2));t+=c[i]*g});return t};
+    const ext=R/BOHR/2+3.2;for(let i=0;i<4000;i++){const v=psi((Math.random()*2-1)*ext,(Math.random()*2-1)*ext,(Math.random()*2-1)*ext);mx=Math.max(mx,v*v)}
+    let tries=0;while(ar.length<NP*3&&tries<400000){tries++;const x=(Math.random()*2-1)*ext,y=(Math.random()*2-1)*ext,z=(Math.random()*2-1)*ext,v=psi(x,y,z);if(Math.random()*mx*1.1<v*v){ar.push(x*K,y*K,z*K);col.push(v>0?0:1,v>0?.9:.2,v>0?1:.8)}}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(ar,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+    pts=new THREE.Points(g,new THREE.PointsMaterial({size:.035,vertexColors:true,transparent:true,opacity:.8}));P(m,pts,'Lowest molecular orbital','Electron density of the occupied σ orbital (two electrons). Dots are sampled from |ψ|², colour shows the sign of ψ.',V(0,0,0));
+    m.res=r;finalize(m)};
+  m.set=()=>m.build();m.update=(dt,run)=>{if(run&&m.group)m.group.rotation.y+=dt*.25};
+  m.readout=()=>{const s=m.vals.s,r=m.res;if(!r)return'';if(!scan[s]){let best=[1e9,0];for(let R=.4;R<=3.001;R+=.1){const e=qchemSolve(s,R).E;if(e<best[0])best=[e,R]}scan[s]=best}
+    const b=scan[s];let bind='';if(QS[s].ref==='H + H')bind=`<br>Binding energy vs 2 H atoms: ${((2*atomE(1,1.24,1)-r.E)*27.2114).toFixed(2)} eV (experiment 4.75 eV)`;else if(s===1)bind=`<br>Energy vs He + H⁺: ${((atomE(2,1.69,2)-r.E)*27.2114).toFixed(2)} eV`;
+    return `HF/STO-3G ${QS[s].name} at ${m.vals.R.toFixed(2)} Å: E = ${r.E.toFixed(5)} hartree (${(r.E*27.2114).toFixed(2)} eV)<br>Electronic ${r.Eel.toFixed(4)} · nuclear repulsion ${r.Enn.toFixed(4)} · orbital energy ${r.eps[0].toFixed(4)} Eh${bind}<br>Minimum on scan: ${b[0].toFixed(5)} Eh near ${b[1].toFixed(1)} Å · basis-limited, not exact`};
+  return m}
+/* hydrogen-like orbitals, analytic */
+const HO=[['1s',1,0,(r)=>2*Math.exp(-r),(x,y,z,r)=>.28209479],['2s',2,0,r=>(2-r)*Math.exp(-r/2)/(2*Math.SQRT2),()=>.28209479],['2p_z',2,1,r=>r*Math.exp(-r/2)/(2*Math.sqrt(6)),(x,y,z,r)=>.48860251*z/r],['2p_x',2,1,r=>r*Math.exp(-r/2)/(2*Math.sqrt(6)),(x,y,z,r)=>.48860251*x/r],['3s',3,0,r=>2/(81*Math.sqrt(3))*(27-18*r+2*r*r)*Math.exp(-r/3),()=>.28209479],['3p_z',3,1,r=>8/(27*Math.sqrt(6))*r*(1-r/6)*Math.exp(-r/3),(x,y,z,r)=>.48860251*z/r],['3d_z²',3,2,r=>4/(81*Math.sqrt(30))*r*r*Math.exp(-r/3),(x,y,z,r)=>.31539157*(3*z*z/(r*r)-1)],['3d_xz',3,2,r=>4/(81*Math.sqrt(30))*r*r*Math.exp(-r/3),(x,y,z,r)=>1.09254843*x*z/(r*r)],['3d_x²−y²',3,2,r=>4/(81*Math.sqrt(30))*r*r*Math.exp(-r/3),(x,y,z,r)=>.54627422*(x*x-y*y)/(r*r)]];
+function horb(){
+  const m=mk('horb','Hydrogen orbitals','nano','the exact quantum-mechanical orbitals of the hydrogen atom');m.radius=3.2;m.noExplode=true;m.vals={o:0};
+  m.controls=[{id:'o',label:'Orbital',min:0,max:HO.length-1,step:1,fmt:v=>HO[v][0]}];
+  m.summary='EXACT SOLUTIONS of the Schrödinger equation for hydrogen (atomic units). Dots are sampled from |ψ|², so dense regions are where the electron is likely found. Cyan and magenta show the sign (phase) of ψ.';
+  m.facts=['Energy depends only on n: E = −13.606 eV / n².','An orbital has n − l − 1 radial nodes and l angular nodes.','s orbitals are spherical, p orbitals have two lobes, d orbitals have four (or a ring).','The most probable distance of a 1s electron is the Bohr radius, 0.529 Å.'];
+  m.quiz=[{q:'The energy of the hydrogen n = 2 level is...',o:['−13.6 eV','−3.4 eV','−1.5 eV'],a:1,w:'−13.606/4 = −3.40 eV.'},{q:'How many radial nodes does the 2s orbital have?',o:['0','1','2'],a:1,w:'n − l − 1 = 2 − 0 − 1 = 1.'},{q:'A p orbital has how many lobes?',o:['One','Two','Four'],a:1,w:'Two lobes of opposite sign.'}];
+  m.build=()=>{clear(m);const [nm,n,l,Rf,Af]=HO[m.vals.o],W=n*n*3+3,ar=[],col=[],K=2.6/W;const psi=(x,y,z)=>{const r=Math.sqrt(x*x+y*y+z*z)+1e-9;return Rf(r)*Af(x,y,z,r)};
+    let mx=0;for(let i=0;i<40000;i++){const v=psi((Math.random()*2-1)*W,(Math.random()*2-1)*W,(Math.random()*2-1)*W);mx=Math.max(mx,v*v)}
+    let t=0;while(ar.length<3*3000&&t<1500000){t++;const x=(Math.random()*2-1)*W,y=(Math.random()*2-1)*W,z=(Math.random()*2-1)*W,v=psi(x,y,z);if(Math.random()*mx*1.15<v*v){ar.push(x*K,y*K,z*K);col.push(v>0?0:1,v>0?.9:.2,v>0?1:.8)}}
+    const nuc=mesh(new THREE.SphereGeometry(.05,10,8),M(0xffffff,{emissive:0xffffff}));P(m,nuc,'Proton','The nucleus, a single proton, at the centre.',V(0,0,0));
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(ar,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+    const pt=new THREE.Points(g,new THREE.PointsMaterial({size:.04,vertexColors:true,transparent:true,opacity:.8}));P(m,pt,nm+' orbital','Probability cloud of the '+nm+' orbital. Radial nodes: '+(n-l-1)+', angular nodes: '+l+'.',V(0,0,0));finalize(m)};
+  m.set=()=>m.build();m.update=(dt,run)=>{if(run&&m.group)m.group.rotation.y+=dt*.2};
+  m.readout=()=>{const [nm,n,l]=HO[m.vals.o];return `${nm}: n = ${n}, l = ${l} · E = ${(-13.6057/(n*n)).toFixed(3)} eV<br>Mean distance ⟨r⟩ = ${(BOHR*.5*(3*n*n-l*(l+1))).toFixed(2)} Å · radial nodes ${n-l-1}, angular nodes ${l}<br>Exact analytic solution`};
+  return m}
+/* nanorobot swarm: active Brownian particle simulation */
+function nanolab(){
+  const m=mk('nanolab','Nanorobot swarm lab','nano','a swarm of magnetically steered nanorobots versus passive particles, using Brownian dynamics');m.radius=5;m.noExplode=true;m.vals={d:500,v:20,k:0};
+  const NR=24,DT=.0005,kT=1.380649e-23*298.15,eta=.00089;let A,Q,tm=0,arr={a:0,p:0},ta=[],tp=[],A0,P0,pa,pp;
+  m.controls=[{id:'d',label:'Robot diameter (nm)',min:200,max:2000,step:100,fmt:v=>v+' nm'},{id:'v',label:'Self-propulsion (µm/s)',min:1,max:50,step:1,fmt:v=>v+' µm/s'},{id:'k',label:'Magnetic steering (rad/s)',min:0,max:500,step:10,fmt:v=>v?v+' rad/s':'off'}];
+  m.summary='SIMULATION: overdamped Langevin (active Brownian) dynamics in water at 25 °C. 24 self-propelled robots and 24 passive particles of the same size start at the left; the goal is the target on the right (30 µm away). Rotational diffusion scrambles the swimming direction unless a magnetic field steers it.';
+  m.facts=['Translational diffusion: D = kT / (6πηr). Rotational: Dr = kT / (8πηr³), which grows very fast as r shrinks.','Persistence time 1/Dr is how long a swimmer keeps its heading: milliseconds for a 200 nm robot.','Effective diffusion of an unsteered swimmer: D + v²/(2 Dr) (in 2D).','A rotating or static magnetic field can align magnetic nanorobots; steering must beat Dr to work.'];
+  m.quiz=[{q:'Why do very small self-propelled robots wander randomly?',o:['They are too light','Rotational diffusion scrambles their heading','Water is too cold'],a:1,w:'Dr scales as 1/r³.'},{q:'What does magnetic steering add?',o:['A torque that aligns the heading','More fuel','Less viscosity'],a:0,w:'It biases the orientation toward the field direction.'},{q:'Doubling the robot radius changes Dr by...',o:['2×','1/4','1/8'],a:2,w:'Dr ∝ 1/r³.'}];
+  const phys=()=>{const r=m.vals.d*1e-9/2,D=kT/(6*Math.PI*eta*r)*1e12,Dr=kT/(8*Math.PI*eta*r**3);return {D,Dr}};
+  const gs=()=>Math.sqrt(-2*Math.log(Math.random()+1e-12))*Math.cos(6.2831853*Math.random());
+  const seed=()=>({x:-15+(Math.random()-.5)*3,y:(Math.random()-.5)*3,th:Math.random()*6.283,in:false});
+  m.build=()=>{clear(m);A=Array.from({length:NR},seed);Q=Array.from({length:NR},seed);tm=0;arr={a:0,p:0};ta=[];tp=[];
+    const fl=mesh(new THREE.BoxGeometry(6.4,.05,3.6),M(0x10303c));P(m,fl,'Fluid chamber','Water at 25 °C, viscosity 0.89 mPa·s. The chamber is 40 µm wide in this model, with reflecting walls.',V(0,-1,0));
+    const tg=mesh(new THREE.TorusGeometry(.5,.05,10,40),M(0xffd23f,{emissive:0x553300}));tg.rotation.x=Math.PI/2;tg.position.set(2.25,.05,0);P(m,tg,'Target zone','A 3 µm radius delivery zone, for example a tumour site. A robot counts as arrived when it enters.',V(1,0,0));
+    const mkp=(c)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(NR*3),3));return new THREE.Points(g,new THREE.PointsMaterial({color:c,size:.11}))};
+    pa=mkp(0x00e5ff);pp=mkp(0xb0b0b0);P(m,pa,'Active robots (24)','Self-propelled at the chosen speed; steered if the magnetic field is on.',V(0,1,0));P(m,pp,'Passive particles (24)','Same size, no propulsion: pure Brownian diffusion, for comparison.',V(0,1,0));finalize(m)};
+  m.set=()=>m.build();
+  const step=()=>{const {D,Dr}=phys(),v=m.vals.v,k=Math.min(m.vals.k,.25/DT),sD=Math.sqrt(2*D*DT),sR=Math.sqrt(2*Dr*DT);
+    const mv=(p,act,side)=>{if(p.in)return;let x=p.x+sD*gs(),y=p.y+sD*gs();if(act){x+=v*Math.cos(p.th)*DT;y+=v*Math.sin(p.th)*DT;p.th+=-k*Math.sin(p.th)*DT+sR*gs()}
+      if(x<-20)x=-40-x;if(x>20)x=40-x;if(y<-10)y=-20-y;if(y>10)y=20-y;p.x=x;p.y=y;if(Math.hypot(x-15,y)<3){p.in=true;(act?ta:tp).push(tm);act?arr.a++:arr.p++}};
+    A.forEach(p=>mv(p,true));Q.forEach(p=>mv(p,false));tm+=DT};
+  m.update=(dt,run)=>{if(!A)return;if(run)for(let i=0;i<40;i++)step();const s=.16;[[A,pa],[Q,pp]].forEach(([L,o])=>{const ar=o.geometry.attributes.position.array;L.forEach((p,i)=>{ar[3*i]=p.x*s;ar[3*i+1]=.05;ar[3*i+2]=p.y*s});o.geometry.attributes.position.needsUpdate=true})};
+  m.readout=()=>{const {D,Dr}=phys(),v=m.vals.v,mean=a=>a.length?(a.reduce((s,x)=>s+x,0)/a.length).toFixed(2)+' s':'–';return `SIMULATION t = ${tm.toFixed(2)} s · arrived: active ${arr.a}/${NR}, passive ${arr.p}/${NR}<br>Mean arrival time: active ${mean(ta)} · passive ${mean(tp)}<br>D = ${D.toFixed(2)} µm²/s · Dr = ${Dr.toFixed(0)} rad²/s · heading memory ${(1000/Dr).toFixed(1)} ms · D_eff(no field) ≈ ${(D+v*v/(2*Dr)).toFixed(1)} µm²/s`};
+  return m}
+
+/* ===== nanorobotics + quantum chemistry additions ===== */
+function nanovessel(){
+  const m=mk('nanovessel','Nanorobot in a vessel','nano','a steered nanorobot swimming upstream against blood flow, compared with passive particles');m.radius=4;m.noExplode=true;m.vals={d:500,v:120,u:150};
+  const NR=24,DT=.002,kT=1.380649e-23*298.15,eta=.0035,HW=10,LX=20;let A,Q,tm=0,arr={},pa,pp;
+  m.controls=[{id:'d',label:'Robot diameter (nm)',min:100,max:1000,step:50,fmt:v=>v+' nm'},{id:'v',label:'Swim speed (µm/s)',min:1,max:200,step:1,fmt:v=>v+' µm/s'},{id:'u',label:'Centre flow (µm/s)',min:0,max:1000,step:20,fmt:v=>v+' µm/s'}];
+  m.summary='SIMULATION: a 40 µm stretch of capillary (20 µm wide) with parabolic blood flow. 24 steered robots swim upstream; 24 passive particles just drift. Reaching the target on the left counts as delivered; leaving on the right counts as washed out. Blood is approximated as a Newtonian fluid (3.5 mPa·s), which is a simplification.';
+  m.facts=['Flow in a vessel is parabolic (Poiseuille): fastest in the centre, zero at the wall (no-slip).','A swimmer only makes headway where the local flow is slower than its own speed, so robots creep upstream near the wall.','Stokes drag F = 6πηrv: the thrust needed grows linearly with size and speed.','Péclet number Pe = v·d / D compares directed swimming with random Brownian diffusion.'];
+  m.quiz=[{q:'Where in a vessel is the flow slowest?',o:['In the centre','At the wall','Equal everywhere'],a:1,w:'No-slip: fluid at the wall is at rest.'},{q:'To swim twice as fast at low Reynolds number you need drag force...',o:['Twice as large','Four times as large','The same'],a:0,w:'Stokes drag is proportional to speed.'},{q:'A robot swims at 100 µm/s; the centre flow is 300 µm/s. It can make headway...',o:['Everywhere','Only near the wall where flow < 100 µm/s','Nowhere'],a:1,w:'It must be faster than the local flow.'}];
+  const gs=()=>Math.sqrt(-2*Math.log(Math.random()+1e-12))*Math.cos(6.2831853*Math.random());
+  const seed=()=>({x:15+(Math.random()-.5)*3,y:(Math.random()-.5)*1.8*HW,s:0});
+  m.build=()=>{clear(m);A=Array.from({length:NR},seed);Q=Array.from({length:NR},seed);tm=0;arr={a:0,p:0,wa:0,wp:0};m.group.rotation.x=.85;
+    const fl=mesh(new THREE.BoxGeometry(6.4,.05,3.4),M(0x3a1018,{transparent:true,opacity:.8}));P(m,fl,'Vessel (capillary)','A 20 µm wide channel with walls at the top and bottom edges. Flow runs left to right.',V(0,-1,0));
+    const tg=mesh(new THREE.TorusGeometry(.5,.05,10,40),M(0xffd23f,{emissive:0x553300}));tg.rotation.x=Math.PI/2;tg.position.set(-2.8,.05,0);P(m,tg,'Target zone','Delivery site upstream (left). A robot arrives when it passes x = −15 µm.',V(-1,0,0));
+    const mkp=c=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(NR*3),3));return new THREE.Points(g,new THREE.PointsMaterial({color:c,size:.11}))};
+    pa=mkp(0x00e5ff);pp=mkp(0xb0b0b0);P(m,pa,'Steered robots (24)','Swim upstream at the chosen speed (perfect magnetic steering assumed) plus Brownian motion.',V(0,1,0));P(m,pp,'Passive particles (24)','Same size, no propulsion: carried by the flow.',V(0,1,0));finalize(m)};
+  m.set=()=>m.build();
+  const step=()=>{const r=m.vals.d*1e-9/2,D=kT/(6*Math.PI*eta*r)*1e12,sD=Math.sqrt(2*D*DT),v=m.vals.v,U=m.vals.u;
+    const mv=(p,act)=>{if(p.s)return;const x=p.x+sD*gs()+(U*(1-(p.y/HW)**2)-(act?v:0))*DT;let y=p.y+sD*gs();if(y<-HW)y=-2*HW-y;if(y>HW)y=2*HW-y;p.x=x;p.y=y;
+      if(x>LX){p.s=1;act?arr.wa++:arr.wp++}else if(x<-15){p.s=2;act?arr.a++:arr.p++}};
+    A.forEach(p=>mv(p,true));Q.forEach(p=>mv(p,false));tm+=DT};
+  m.update=(dt,run)=>{if(!A)return;if(run)for(let i=0;i<30;i++)step();const s=.16;[[A,pa],[Q,pp]].forEach(([L,o])=>{const ar=o.geometry.attributes.position.array;L.forEach((p,i)=>{ar[3*i]=Math.max(-LX,Math.min(LX,p.x))*s;ar[3*i+1]=.05;ar[3*i+2]=p.y*s});o.geometry.attributes.position.needsUpdate=true})};
+  m.readout=()=>{const r=m.vals.d*1e-9/2,D=kT/(6*Math.PI*eta*r),v=m.vals.v,U=m.vals.u,F=6*Math.PI*eta*r*v*1e-6*1e12,Pw=F*1e-12*v*1e-6*1e15,Pe=v*1e-6*2*r/D,Re=1060*v*1e-6*2*r/eta;
+    const yc=v<U?HW*Math.sqrt(1-v/U):0,lane=v>=U?'everywhere':'only within '+(HW-yc).toFixed(1)+' µm of each wall';
+    return `SIMULATION t = ${tm.toFixed(2)} s · delivered: robots ${arr.a}/${NR}, passive ${arr.p}/${NR} · washed out: robots ${arr.wa}, passive ${arr.wp}<br>Drag force ${F.toFixed(2)} pN · power ${Pw.toFixed(2)} fW · Re ≈ ${Re.toExponential(1)} · Péclet ${Pe.toFixed(0)}<br>Robot out-swims the flow ${lane}`};
+  return m}
+function f1motor(){
+  const m=mk('f1motor','Rotary nanomotor (F1-ATPase)','nano','F1-ATPase, a real biological rotary nanomotor powered by ATP');m.radius=3.4;m.noExplode=true;m.vals={a:3,t:20};let rotor,ang=0;
+  const conc=a=>Math.pow(10,a),fa=v=>{const c=conc(v);return c>=1000?(c/1000).toFixed(1)+' mM':(c<10?c.toFixed(1):c.toFixed(0))+' µM'};
+  m.controls=[{id:'a',label:'ATP concentration',min:0,max:4,step:.1,fmt:fa},{id:'t',label:'Load torque (pN·nm)',min:0,max:45,step:1,fmt:v=>v+' pN·nm'}];
+  m.summary='REAL NANOMACHINE, illustrative model: the γ shaft turns in 120° steps, one ATP per step. Speed follows Michaelis–Menten with Km ≈ 100 µM and about 130 rev/s unloaded; the load slows it linearly to a stall near 45 pN·nm. These parameters are rounded for teaching, not fitted data. Display rotation is capped at 2 rev/s so you can see it.';
+  m.facts=['F1-ATPase is about 10 nm across and turns its γ shaft in 120° steps, one ATP per step, so 3 ATP per turn.','In 1997 single-molecule experiments watched a fluorescent actin filament rotate on it (Noji, Yoshida, Kinosita et al.).','Work per step = torque × 2π/3. At 40 pN·nm that is about 84 pN·nm, close to the free energy of one ATP.','Efficiency = work out / free energy in. Near 100% has been reported under some conditions.'];
+  m.quiz=[{q:'How many ATP molecules does F₁ use per full 360° turn?',o:['1','3','6'],a:1,w:'One ATP per 120° step.'},{q:'Work per 120° step at 40 pN·nm torque is about...',o:['84 pN·nm','12 pN·nm','400 pN·nm'],a:0,w:'40 × 2π/3 ≈ 84 pN·nm.'},{q:'At very low ATP concentration the motor turns...',o:['Faster','More slowly','At the same speed'],a:1,w:'The rate falls with fuel concentration.'}];
+  const kT=4.11,calc=()=>{const c=conc(m.vals.a),L=m.vals.t,dG=90+kT*Math.log(c/1000),w=L*2*Math.PI/3,rev=w>=dG?0:130*c/(100+c)*Math.max(0,1-L/45);return {c,L,dG,w,rev,eff:Math.min(100,100*w/dG)}};
+  m.build=()=>{clear(m);const ring=new THREE.Group();for(let i=0;i<6;i++){const a=i*Math.PI/3,s=mesh(new THREE.SphereGeometry(.62,20,14),M(i%2?0x9a7fd1:0x2a9df4));s.scale.y=1.35;s.position.set(1.05*Math.cos(a),.1,1.05*Math.sin(a));ring.add(s)}
+    P(m,ring,'α₃β₃ ring (stator)','Three catalytic β subunits (blue) alternate with three α subunits (purple). ATP binding and hydrolysis in the β subunits drive the shaft.',V(0,0,0));
+    rotor=new THREE.Group();const sh=mesh(new THREE.CylinderGeometry(.16,.16,4.2,14),M(0xff4081));sh.position.y=.2;rotor.add(sh);const bar=mesh(new THREE.BoxGeometry(2.6,.12,.12),M(0xffd23f,{emissive:0x553300}));bar.position.set(0,2.4,0);rotor.add(bar);
+    rotor.rotation.y=ang;P(m,rotor,'γ shaft + probe','The γ shaft turns inside the ring. The gold bar stands for the actin filament or bead used in experiments to make the rotation visible.',V(0,1,0));finalize(m)};
+  m.update=(dt,run)=>{if(run&&rotor){ang+=dt*2*Math.PI*Math.min(calc().rev,2);rotor.rotation.y=ang}};
+  m.readout=()=>{const c=calc();return `ATP ${fa(m.vals.a)} · rotation ${c.rev>.01?c.rev.toFixed(1)+' rev/s':'stalled'} · ${(3*c.rev).toFixed(1)} ATP/s<br>Free energy per ATP ≈ ${c.dG.toFixed(0)} pN·nm (assumed cell-like conditions) · work per 120° step ${c.w.toFixed(0)} pN·nm · efficiency ${c.eff.toFixed(0)}%<br>Output power ${(c.L*2*Math.PI*c.rev*1e-3).toFixed(2)} aW · illustrative parameters`};
+  return m}
+function stm(){
+  const m=mk('stm','Quantum tunnelling (STM)','nano','electron tunnelling across the gap between a sharp tip and a surface, the principle of the scanning tunnelling microscope');m.radius=3.4;m.noExplode=true;m.vals={d:5,p:4.5};
+  m.controls=[{id:'d',label:'Tip–surface gap (Å)',min:2,max:10,step:.1,fmt:v=>(+v).toFixed(1)+' Å'},{id:'p',label:'Work function (eV)',min:3,max:6,step:.1,fmt:v=>(+v).toFixed(1)+' eV'}];
+  m.summary='Electrons cannot classically cross the vacuum gap, but their wavefunction decays exponentially inside it, so a small current tunnels through. Dots show where the electron is likely to be found in the gap (density ∝ e^(−2κz)). Rectangular-barrier estimate, which is approximate for real tips.';
+  m.facts=['Quantum tunnelling: a particle can cross a barrier that it classically lacks the energy to climb.','Transmission T ≈ exp(−2κd), with κ = √(2mφ)/ħ ≈ 0.512 Å⁻¹ × √(φ in eV).','For φ ≈ 4.5 eV the current changes about ten-fold per ångström, so the closest atom dominates and single atoms can be resolved.','In 1990 an STM was used to move single xenon atoms on nickel into the letters IBM.'];
+  m.quiz=[{q:'If the gap grows by 1 Å, the tunnelling current typically...',o:['Falls about ten-fold','Doubles','Stays constant'],a:0,w:'2κ/ln10 ≈ 0.94 decades per Å at 4.5 eV.'},{q:'A higher work function makes tunnelling...',o:['Easier','Harder, with faster decay','Unaffected'],a:1,w:'κ grows with √φ.'},{q:'Why can an STM see single atoms?',o:['The current depends exponentially on the gap','It uses visible light','The tip is wider than an atom'],a:0,w:'The nearest atom carries almost all the current.'}];
+  const calc=()=>{const k=.5123*Math.sqrt(m.vals.p),d=m.vals.d;return {k,T:Math.exp(-2*k*d),rel:Math.exp(-2*k*(d-5)),dec:2*k/Math.LN10,len:1/(2*k)}};
+  m.build=()=>{clear(m);const c=calc(),d=m.vals.d,Ky=.35,top=.3,sg=new THREE.Group();
+    for(let i=-3;i<=3;i++)for(let j=-2;j<=2;j++){const s=mesh(new THREE.SphereGeometry(.3,14,10),M(0x8aa4b8));s.position.set(i*.75,0,j*.75);sg.add(s)}
+    P(m,sg,'Sample surface','A flat metal surface: a lattice of atoms about 2.5 Å apart (schematic spacing).',V(0,-1,0));
+    const ap=top+d*Ky,tip=new THREE.Group(),cone=mesh(new THREE.ConeGeometry(.5,1.5,20),M(0xcfd8dc,{metalness:.7}));cone.rotation.x=Math.PI;cone.position.y=.75+.12;tip.add(cone);const a=mesh(new THREE.SphereGeometry(.14,12,10),M(0xffd23f,{emissive:0x553300}));a.position.y=.1;tip.add(a);tip.position.y=ap-.02;
+    P(m,tip,'STM tip','Ideally ends in a single atom. Its height is set to the gap chosen (schematic scale).',V(0,1,0));
+    const ar=[],q=1-Math.exp(-2*c.k*d);for(let i=0;i<500;i++){const h=-Math.log(1-Math.random()*q)/(2*c.k);ar.push(.2*Math.sqrt(-2*Math.log(Math.random()+1e-9))*Math.cos(6.283*Math.random()),top+h*Ky,.2*Math.sqrt(-2*Math.log(Math.random()+1e-9))*Math.cos(6.283*Math.random()))}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(ar,3));const pts=new THREE.Points(g,new THREE.PointsMaterial({color:0x00e5ff,size:.05,transparent:true,opacity:.85}));
+    P(m,pts,'Electron probability in the gap','Where the electron is likely to be inside the vacuum gap. It is densest at the surface and thins out exponentially towards the tip.',V(1,0,0));finalize(m)};
+  m.set=()=>m.build();m.update=(dt,run)=>{if(run&&m.group)m.group.rotation.y+=dt*.25};
+  m.readout=()=>{const c=calc();return `κ = ${c.k.toFixed(3)} Å⁻¹ · decay length 1/(2κ) = ${c.len.toFixed(2)} Å<br>Transmission T = exp(−2κd) = ${c.T.toExponential(2)} · current relative to a 5 Å gap: ${c.rel.toExponential(2)}<br>Current changes by ${c.dec.toFixed(2)} orders of magnitude per Å · rectangular-barrier estimate`};
+  return m}
+const VM=[{n:'H₂',i:'D₂',k:575,re:.741,m:[1.00783,1.00783],mi:[2.0141,2.0141],c:[0xeeeeee,0xeeeeee],ci:[0x9fd8ff,0x9fd8ff],ir:false},{n:'HCl',i:'DCl',k:516,re:1.275,m:[1.00783,34.96885],mi:[2.0141,34.96885],c:[0xeeeeee,0x3ddc5b],ci:[0x9fd8ff,0x3ddc5b],ir:true},{n:'CO',i:'¹³CO',k:1857,re:1.128,m:[12,15.99491],mi:[13.00335,15.99491],c:[0x707070,0xff4455],ci:[0x909090,0xff4455],ir:true},{n:'N₂',i:'¹⁵N₂',k:2295,re:1.098,m:[14.00307,14.00307],mi:[15.00011,15.00011],c:[0x4477ff,0x4477ff],ci:[0x7fa0ff,0x7fa0ff],ir:false}];
+function vib(){
+  const m=mk('vib','Molecular vibrations','nano','quantised vibration of diatomic molecules and the isotope effect');m.radius=4.4;m.noExplode=true;m.vals={s:1,v:0,i:0};let a1,a2,sp,ph=0,cur;
+  m.controls=[{id:'s',label:'Molecule',min:0,max:3,step:1,fmt:v=>VM[v].n},{id:'v',label:'Vibrational level v',min:0,max:4,step:1,fmt:v=>'v = '+v},{id:'i',label:'Isotope',min:0,max:1,step:1,fmt:v=>v?'heavy isotope':'normal'}];
+  m.summary='Each bond acts like a quantum spring. Energy levels are evenly spaced, E = (v + ½)hν, and even v = 0 has zero-point energy. The right-hand well shows the levels between the classical turning points. Harmonic model with measured force constants: real bonds are anharmonic and dissociate at high v.';
+  m.facts=['Wavenumber ν̃ = (1/2πc)·√(k/μ), with reduced mass μ = m₁m₂/(m₁+m₂).','Vibrational energy is quantised: E = (v + ½)hν, so even v = 0 has zero-point energy.','Heavier isotopes vibrate more slowly because μ is larger. The isotope shift helps identify bonds.','Only vibrations that change the dipole moment absorb infrared light. H₂ and N₂ do not.'];
+  m.quiz=[{q:'Replacing hydrogen by deuterium makes a bond vibrate...',o:['Slower, at a lower wavenumber','Faster','At the same rate'],a:0,w:'μ increases and ν̃ ∝ 1/√μ.'},{q:'The lowest possible vibrational energy of a bond is...',o:['Zero','½hν (zero-point energy)','hν'],a:1,w:'v = 0 gives E = ½hν.'},{q:'Why does N₂ not absorb infrared light?',o:['Its bond is too strong','Its vibration does not change the dipole moment','It is too light'],a:1,w:'IR absorption needs a changing dipole.'}];
+  const calc=()=>{const d=VM[m.vals.s],ms=m.vals.i?d.mi:d.m,mu=ms[0]*ms[1]/(ms[0]+ms[1])*1.66053907e-27,w=Math.sqrt(d.k/mu),nu=w/(2*Math.PI*2.99792458e10),v=m.vals.v,mn=d.m,mun=mn[0]*mn[1]/(mn[0]+mn[1])*1.66053907e-27,nun=Math.sqrt(d.k/mun)/(2*Math.PI*2.99792458e10);
+    return {d,ms,mu,nu,nun,E:(v+.5)*nu*1.239842e-4,zpe:.5*nu*1.239842e-4*96.485,amp:Math.sqrt((2*v+1)*1.054571817e-34/(mu*w))*1e10,lam:1e4/nu}};
+  const pose=()=>{if(!cur||!a1)return;const c=cur,R=(c.d.re+c.amp*Math.cos(ph))*1.1,M1=c.ms[0],M2=c.ms[1],x1=-M2/(M1+M2)*R,x2=M1/(M1+M2)*R;a1.position.x=x1;a2.position.x=x2;sp.position.x=(x1+x2)/2;sp.scale.y=Math.max(.01,x2-x1)};
+  m.build=()=>{clear(m);const c=calc();cur=c;const ig=m.vals.i,mg=new THREE.Group(),rad=ms=>.17+.07*Math.cbrt(ms),cs=ig?c.d.ci:c.d.c;
+    a1=mesh(new THREE.SphereGeometry(rad(c.ms[0]),20,14),M(cs[0]));a2=mesh(new THREE.SphereGeometry(rad(c.ms[1]),20,14),M(cs[1]));sp=mesh(new THREE.CylinderGeometry(.06,.06,1,10),M(0xb0bec5));sp.rotation.z=Math.PI/2;mg.add(a1,a2,sp);
+    P(m,mg,(ig?c.d.i:c.d.n)+' molecule','Two atoms joined by a bond that acts like a spring. Force constant '+c.d.k+' N/m, equilibrium length '+c.d.re+' Å. Vibration amplitude is exaggerated by the schematic scale (about 1.1 units per Å).',V(0,1,0));
+    const wl=new THREE.Group(),pts=[];for(let i=-20;i<=20;i++){const x=i/20*.9;pts.push(V(x,-1.4+3.4*(x/.9)**2,0))}wl.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),60,.02,6),M(0x607d8b)));
+    for(let v=0;v<=4;v++){const y=-1.4+(v+.5)*.55,xt=.9*Math.sqrt((y+1.4)/3.4),b=mesh(new THREE.BoxGeometry(2*xt,.04,.04),M(v===m.vals.v?0x00e5ff:0x9aa7b0,v===m.vals.v?{emissive:0x006677}:{}));b.position.y=y;wl.add(b)}
+    wl.position.set(2.9,0,0);P(m,wl,'Energy levels','Evenly spaced quantum levels in the bond potential. The bar ends mark the classical turning points. The highlighted level is the one chosen.',V(1,0,0));finalize(m);pose()};
+  m.set=()=>m.build();
+  m.update=(dt,run)=>{if(run&&cur){ph+=dt*Math.min(14,6*cur.nu/2000);pose()}};
+  m.readout=()=>{const c=calc(),d=c.d;return `${m.vals.i?d.i:d.n}: ν̃ = ${c.nu.toFixed(0)} cm⁻¹ (${c.lam.toFixed(2)} µm infrared)${m.vals.i?' · normal isotope '+c.nun.toFixed(0)+' cm⁻¹':''} · μ = ${(c.mu/1.66053907e-27).toFixed(3)} u<br>Level v = ${m.vals.v}: E = ${c.E.toFixed(3)} eV · zero-point energy ${c.zpe.toFixed(1)} kJ/mol · amplitude ±${c.amp.toFixed(2)} Å around ${d.re} Å<br>${d.ir?'IR active (dipole changes)':'IR inactive: no dipole change (visible by Raman)'} · harmonic model`};
+  return m}
+
+function reaction(){
+  const m=mk('reaction','Reaction lab','science','the chemical reaction 2 H2 + O2 → 2 H2O with limiting reagent');m.radius=4.6;m.noExplode=false;m.vals={h:4,o:32};
+  m.controls=[{id:'h',label:'Hydrogen H2 (g)',min:.5,max:20,step:.5,fmt:v=>(+v).toFixed(1)+' g'},{id:'o',label:'Oxygen O2 (g)',min:2,max:100,step:1,fmt:v=>v+' g'}];
+  m.summary='Hydrogen burns with oxygen: 2 H2 + O2 → 2 H2O. The reactant that runs out first (the limiting reagent) decides how much water forms. Mass is conserved.';
+  m.facts=['Molar masses: H2 = 2.016, O2 = 31.998, H2O = 18.015 g/mol.','The balanced ratio is 2 mol H2 to 1 mol O2.','The limiting reagent is used up completely; the other is left over.','Total mass before and after the reaction is the same.'];
+  m.quiz=[{q:'In 2 H2 + O2 → 2 H2O, how many moles of H2 react with 1 mole of O2?',o:['1','2','4'],a:1,w:'The coefficients give a 2 : 1 ratio.'},{q:'What is the limiting reagent?',o:['The one in larger mass','The one that runs out first','Always oxygen'],a:1,w:'It limits how much product can form.'},{q:'Mass of products compared with reactants is...',o:['Smaller','Equal','Larger'],a:1,w:'Atoms are only rearranged: conservation of mass.'}];
+  const calc=()=>{const nh=m.vals.h/2.016,no=m.vals.o/31.998,x=Math.min(nh/2,no);return {nh,no,x,w:2*x*18.015,lh:(nh-2*x)*2.016,lo:(no-x)*31.998,lim:nh/2<no?'H2':nh/2>no?'O2':'neither (balanced)'}};
+  const mol=(kind)=>{const g=new THREE.Group(),at=(c,r,x,y)=>{const s=mesh(new THREE.SphereGeometry(r,14,10),M(c));s.position.set(x,y,0);g.add(s)};
+    if(kind==='h')[-.1,.1].forEach(x=>at(0xeeeeee,.09,x,0));else if(kind==='o')[-.13,.13].forEach(x=>at(0xff4455,.14,x,0));else{at(0xff4455,.14,0,0);at(0xeeeeee,.09,-.17,-.12);at(0xeeeeee,.09,.17,-.12)}return g};
+  m.build=()=>{clear(m);const c=calc(),u=Math.max(c.nh,2*c.no),h=Math.round(8*c.nh/u),o=Math.round(4*2*c.no/u),w=Math.min(h,2*o),lh=h-w,lo=o-w/2;
+    const mkGroup=(kind,n,x0,name,info)=>{const G=new THREE.Group();for(let i=0;i<n;i++){const q=mol(kind);q.position.set(x0+(i%3)*.5,1.2-(i/3|0)*.5,0);G.add(q)}if(n>0)P(m,G,name,info,V(x0<0?-1:1,0,0))};
+    mkGroup('h',h,-3,'Hydrogen H2',c.nh.toFixed(2)+' mol of H2 ('+m.vals.h+' g). Schematic: 8 molecules = the larger of the two reactant amounts.');
+    mkGroup('o',o,-3,'Oxygen O2',c.no.toFixed(2)+' mol of O2 ('+m.vals.o+' g). Shown below the hydrogen.');
+    mkGroup('w',w,1.2,'Water H2O','Product: '+(c.w).toFixed(2)+' g of water forms ('+(2*c.x).toFixed(2)+' mol).');
+    mkGroup('h',lh,2.8,'Leftover H2','Excess hydrogen not used: '+c.lh.toFixed(2)+' g.');mkGroup('o',lo|0,1.2,'Leftover O2','Excess oxygen not used: '+c.lo.toFixed(2)+' g.');
+    const ar=mesh(new THREE.ConeGeometry(.15,.5,3),M(0x00e5ff));ar.rotation.z=-Math.PI/2;ar.position.set(-.3,0,0);P(m,ar,'Reaction arrow','Reactants on the left turn into products on the right.',V(0,1,0));finalize(m);
+    m.parts.forEach(p=>{if(/Leftover O2|Oxygen/.test(p.userData.pname))p.position.y-=1.6,p.userData.base.y-=1.6;if(/Leftover O2/.test(p.userData.pname)){}})};
+  m.set=()=>m.build();m.update=(dt,run)=>{if(run)m.group.rotation.y=Math.sin(S.t*.4)*.25};
+  m.readout=()=>{const c=calc();return `H2 ${c.nh.toFixed(3)} mol · O2 ${c.no.toFixed(3)} mol · limiting reagent: ${c.lim}<br>Water formed ${c.w.toFixed(2)} g · left over H2 ${c.lh.toFixed(2)} g, O2 ${c.lo.toFixed(2)} g<br>Mass check: ${(m.vals.h+m.vals.o).toFixed(2)} g in = ${(c.w+c.lh+c.lo).toFixed(2)} g out`};
+  return m}
+/* ---------- DOCUMENT LEARNING ---------- */
+let DOC=null,DS={i:0};
+function loadScript(u){return new Promise((r,j)=>{const s=document.createElement('script');s.src=u;s.onload=r;s.onerror=()=>j(new Error('Could not load a reader library. Check your internet connection.'));document.head.appendChild(s)})}
+async function readDoc(f){const n=f.name.toLowerCase();
+  if(/\.(txt|md|csv)$/.test(n))return {text:await f.text()};
+  if(/\.(png|jpe?g|webp)$/.test(n)||f.type.startsWith('image/')){const b=await new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result.split(',')[1]);x.readAsDataURL(f)});return {text:'',image:b}}
+  if(/\.(docx|pptx)$/.test(n)){if(!window.JSZip)await loadScript('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js');const z=await JSZip.loadAsync(await f.arrayBuffer());const names=Object.keys(z.files).filter(k=>n.endsWith('docx')?k==='word/document.xml':/^ppt\/slides\/slide\d+\.xml$/.test(k)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));let out=[];for(const k of names){const x=await z.files[k].async('string');out.push(x.replace(/<\/(w:p|a:p)>/g,'\n').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>'))}return {text:out.join('\n')}}
+  if(/\.pdf$/.test(n)){if(!window.pdfjsLib){await loadScript('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'}const d=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let t='';for(let i=1;i<=Math.min(d.numPages,30);i++){const p=await d.getPage(i);t+=(await p.getTextContent()).items.map(x=>x.str).join(' ')+'\n'}return {text:t}}
+  throw new Error('Use a PDF, DOCX, PPTX, TXT or image file.')}
+/* ---------- STAGE 3: hybrid AI health, offline doc analysis, doc library ---------- */
+let CD=0;PR.stats=PR.stats||{ok:0,fail:0};PR.docs=PR.docs||[];
+function track(r){if(r.ok){PR.stats.ok++;CD=0}else if(!/key/i.test(r.text||'')){PR.stats.fail++;CD=Date.now()+120000}save()}
+const online=()=>navigator.onLine&&Date.now()>=CD&&!!(window.VisionHolo&&VisionHolo.nanoAsk);
+const STOP=new Set('about after again also because been before being between both could does during each from have into just like more most much only other over same should some such than that their them then there these they this those through under very were what when where which while with would your will can the and for are but not you all any its our out use used using'.split(' '));
+function localAnalyze(text,title){
+  const sents=(text.replace(/\s+/g,' ').match(/[^.!?]{25,260}[.!?]/g)||[]).map(s=>s.trim()).slice(0,400);
+  if(sents.length<3)throw new Error('This file has too little readable text for offline analysis.');
+  const fr={};text.toLowerCase().split(/[^a-z0-9]+/).forEach(w=>{if(w.length>4&&!STOP.has(w))fr[w]=(fr[w]||0)+1});
+  const top=Object.keys(fr).sort((a,b)=>fr[b]-fr[a]).slice(0,10);
+  const sc=sents.map((s,i)=>({s,i,v:s.toLowerCase().split(/[^a-z0-9]+/).reduce((a,w)=>a+(fr[w]||0),0)/Math.sqrt(s.length)}));
+  const best=sc.slice().sort((a,b)=>b.v-a.v).slice(0,8).sort((a,b)=>a.i-b.i);
+  const quiz=[];best.forEach(b=>{if(quiz.length>=4)return;const w=top.find(t=>b.s.toLowerCase().includes(t));if(!w)return;const re=new RegExp(w,'i'),opts=[w,...top.filter(t=>t!==w).sort(()=>Math.random()-.5).slice(0,2)];const idx=Math.floor(Math.random()*3);opts.splice(idx,0,opts.shift());quiz.push({q:'Fill in the blank: '+b.s.replace(re,'_____'),o:opts,a:idx,w:'The missing word is "'+w+'".'})});
+  const hay=top.join(' ');const mm=REG.find(r=>hay.includes(r.meta.name.toLowerCase().split(' ')[0])||r.meta.subject.toLowerCase().split(/\W+/).some(x=>x.length>5&&top.includes(x)));
+  return {title,summary:best.slice(0,3).map(b=>b.s).join(' ').slice(0,420),concepts:top.slice(0,8),lesson:best.map(b=>b.s),quiz,model:mm?mm.meta.id:null,local:true}}
+async function analyzeDoc(f,b){
+  const r=await readDoc(f),title=f.name.replace(/\.[^.]+$/,'');let out=null,note='';
+  const wantCloud=PR.mode!=='local'&&online();
+  if(wantCloud){const ids=REG.map(x=>x.meta.id+' ('+x.meta.name+')').join(', ');
+    const prompt=`You are VISION, a science teacher. Study the student's material${r.text?':\n"""\n'+r.text.slice(0,14000)+'\n"""':' (see the image).'}\nReturn ONLY JSON: {"title":str,"summary":str (max 80 words),"concepts":[up to 8 short strings],"lesson":[5-8 short teaching steps for ${LV[PR.level]}],"quiz":[4 items {"q":str,"o":[3 options],"a":index 0-2,"w":short why}],"model":one id from [${ids}] if clearly relevant else null}. Use only facts from the material. Reply in the material's language.`;
+    const res=await cloud2(prompt,r.image||'');const j=res.ok?parseJ(res.text):null;
+    if(j&&j.lesson&&j.quiz)out=Object.assign(j,{local:false});else if(/key/i.test(res.text||''))note='No Gemini key set, so I used offline analysis.';else note='The cloud AI was unavailable, so I used offline analysis.'}
+  if(!out){if(r.image&&!r.text)throw new Error('Reading photos needs the cloud AI. Connect to the internet and add your Gemini key.');out=localAnalyze(r.text,title);if(!note)note=PR.mode==='local'?'Local mode: offline analysis.':'Offline: used built-in analysis.'}
+  out.id='d'+Date.now();out.date=Date.now();out.note=note;PR.docs=[out].concat(PR.docs).slice(0,8);save();return out}
+function renderDocs(b){const d=DOC;
+  if(!d||d.busy||d.err){b.innerHTML=`<h3>Learn from a document</h3><div class="sub">PDF, DOCX, PPTX, TXT or a photo of notes. Online: cloud AI. Offline: built-in analysis (simpler, text files only).</div><div id="dmsg" style="margin:8px 0">${d&&d.busy?'Reading and analysing…':d&&d.err?esc(d.err):''}</div><button class="btn" id="dpick">Choose file</button><input type="file" id="dfile" accept=".pdf,.docx,.pptx,.txt,.md,image/*" style="display:none">
+    ${PR.docs.length?'<div class="sub" style="margin-top:10px">SAVED DOCUMENTS</div>'+PR.docs.map((x,i)=>`<button class="btn sm" data-o="${i}" style="display:block;margin:3px 0">${esc(x.title||'Document')} · ${new Date(x.date).toLocaleDateString()}</button>`).join(''):''}`;
+    $('#dpick').onclick=()=>$('#dfile').click();
+    b.querySelectorAll('[data-o]').forEach(x=>x.onclick=()=>{DOC=PR.docs[+x.dataset.o];DS={i:0};renderDocs(b)});
+    $('#dfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;DOC={busy:true};renderDocs(b);try{DOC=await analyzeDoc(f,b);DS={i:0}}catch(er){DOC={err:String(er.message||er)}}renderDocs(b)};return}
+  const k=Math.min(DS.i,d.lesson.length-1),t=PR.topics['doc:'+d.id],sc=t&&t.scores.length?Math.round(avg(t.scores)*100)+'% on quizzes':'no quiz yet';
+  b.innerHTML=`<h3>${esc(d.title||'Your document')}</h3><div class="sub">${esc(d.summary||'')}</div><div class="sub">${d.local?'OFFLINE ANALYSIS':'CLOUD AI'} · ${sc}${d.note?' · '+esc(d.note):''}</div><div class="row" style="flex-wrap:wrap">${(d.concepts||[]).map(c=>`<span class="chip">${esc(c)}</span>`).join('')}</div><div style="margin:8px 0;line-height:1.5"><b>Step ${k+1}/${d.lesson.length}:</b> ${esc(d.lesson[k])}</div><div class="row"><button class="btn sm" id="dp">Back</button><button class="btn sm" id="dn">Next</button><button class="btn sm" id="ds">Hear it</button><button class="btn sm" id="dq">Quiz me</button>${d.model&&REG.find(x=>x.meta.id===d.model)?'<button class="btn sm" id="dm">Show 3D model</button>':''}<button class="btn sm" id="dx">Documents</button></div>`;
+  $('#dp').onclick=()=>{DS.i=Math.max(0,k-1);renderDocs(b)};$('#dn').onclick=()=>{DS.i=Math.min(d.lesson.length-1,k+1);renderDocs(b)};
+  $('#ds').onclick=()=>{if(window.VisionHolo&&VisionHolo.speak)VisionHolo.speak(String(d.lesson[k]).slice(0,280))};
+  $('#dq').onclick=()=>{if(!d.quiz.length){toast('No quiz questions could be made from this file',3000);return}setTab('quiz');startQuiz('doc:'+d.id,d.quiz.map(q=>({q:q.q,o:q.o,a:q.a,w:q.w||''})))};
+  if($('#dm'))$('#dm').onclick=()=>{loadModel(d.model);S.ptab='docs';renderPanel()};$('#dx').onclick=()=>{DOC=null;renderDocs(b)}}
+function learnExtra(){const now=Date.now(),dr=PR.docs.map(x=>({x,t:PR.topics['doc:'+x.id]}));
+  return `<div class="sub">YOUR DOCUMENTS</div>${dr.length?dr.map(r=>{const s=r.t&&r.t.scores.length?Math.round(avg(r.t.scores)*100):null;return `<div class="box" style="margin:4px 0;padding:6px 8px"><b>${esc(r.x.title)}</b> ${s!==null?'· score '+s+'%':'· no quiz yet'}${s!==null&&s<60?'<br><span style="color:#ff8a8a">Weak: review this document</span>':''}</div>`}).join(''):'<div class="box sub">No documents yet. Add one in the Docs tab.</div>'}
+  <div class="box"><button class="btn sm" id="pq">Personalised quiz (weak topics first)</button></div>
+  <div class="sub">AI STATUS</div><div class="box sub">${online()?'Cloud available':navigator.onLine?'Cloud paused after an error, back in '+Math.ceil((CD-now)/1000)+' s':'Offline'} · mode ${PR.mode} · cloud answers ${PR.stats.ok}, failures ${PR.stats.fail}<br>Your Gemini key stays inside the app and is never shown to this page.</div>`}
+function personalQuiz(){const pool=[];const sc=id=>{const t=PR.topics[id];return t&&t.scores.length?avg(t.scores):.5};
+  REG.forEach(r=>r.meta.quiz.forEach(q=>pool.push({w:sc(r.meta.id),q})));PR.docs.forEach(d=>d.quiz.forEach(q=>pool.push({w:sc('doc:'+d.id),q})));
+  const n=PR.auto?(PR.level==='advanced'?8:PR.level==='intermediate'?6:5):6;
+  const qs=pool.sort((a,b)=>a.w-b.w+(Math.random()-.5)*.2).slice(0,n).map(x=>x.q);setTab('quiz');startQuiz('mix',qs)}
+
+function cloud2(prompt,image){return new Promise(res=>{if(Date.now()<CD){res({ok:false,text:'Cloud paused after an error; using offline mode'});return}if(!window.VisionHolo||!VisionHolo.nanoAsk||!navigator.onLine){res({ok:false,text:'No cloud connection. Document learning needs the cloud AI.'});return}const id='d'+Date.now()+Math.random();const fin=r=>{track(r);res(r)};pend[id]=fin;VisionHolo.nanoAsk(prompt,image,id);setTimeout(()=>{if(pend[id]){delete pend[id];fin({ok:false,text:'The cloud AI took too long'})}},90000)})}
+
+const REG=[atom,dna,cell,reaction,molecule,mdlab,scope,nanobot,qdot,qchem,horb,nanolab,nanovessel,f1motor,stm,vib,pendulum,projectile,circuit,engine,gears,robot,nanotube,c60,nanosize,water,solar,orbit].map(f=>({make:f,meta:f()}));
+const LABS={explorer:'3D Explorer',science:'Science Lab',nano:'Nano Lab',engineering:'Engineering',space:'Space Lab'};
+const LABNAV=[['tutor','AI Tutor'],['explorer','3D Explorer'],['science','Science Lab'],['nano','Nano Lab'],['engineering','Engineering'],['space','Space Lab'],['learning','My Learning']];
+
+/* ---------------- model loading ---------------- */
+let userGroup=null;
+function loadModel(id,userM){
+  if(S.model){scene.remove(S.model.group)}
+  S.sel=null;hl.visible=false;
+  let m;if(userM){m=userM}else{const r=REG.find(x=>x.meta.id===id)||REG[0];m=r.make();m.build()}
+  if(!m.parts.length&&!m.userModel)m.build();
+  if(m.userModel)finalize(m);
+  S.model=m;scene.add(m.group);S.explode=0;$('#expl')&&($('#expl').value=0);
+  const R=m.radius;camera.position.set(0,R*.4,R*2.9);controls.target.set(0,m.id==='pendulum'?1:m.id==='engine'?1.6:0,0);controls.update();
+  floor.scale.setScalar(Math.max(.6,R/3.4));floor.position.y=-R*.45;
+  S.section=1;$('#sect')&&($('#sect').value=1);updateClip();
+  const t=topic(m.id);t.seen++;t.last=Date.now();save();
+  renderModels();renderPanel();
+  if(S.ptab==='learning'&&false)renderPanel();
+}
+function updateClip(){const R=S.model?S.model.radius:3;clipPlane.constant=S.section>=.999?1000:(-R+2*R*S.section);}
+
+/* ---------------- labels ---------------- */
+function buildLabels(){const L=$('#labels');L.innerHTML='';if(!S.model)return;S.model.parts.forEach((p,i)=>{const d=document.createElement('div');d.textContent=p.userData.pname.replace(/ \(.*\)/,'');d.dataset.i=i;L.appendChild(d)})}
+const _b=new THREE.Box3(),_v=new THREE.Vector3();
+function updateLabels(){const L=$('#labels');if(!S.labels||!S.model){L.style.display='none';return}L.style.display='block';const w=innerWidth,h=innerHeight;
+  [...L.children].forEach(d=>{const p=S.model.parts[+d.dataset.i];if(!p)return;_b.setFromObject(p);_b.getCenter(_v);_v.project(camera);if(_v.z>1){d.style.display='none';return}d.style.display='block';d.style.left=((_v.x+1)/2*w)+'px';d.style.top=((1-_v.y)/2*h)+'px'})}
+
+/* ---------------- selection ---------------- */
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let down=null;
+canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,t:performance.now()}});
+canvas.addEventListener('pointerup',e=>{if(!down||!S.model)return;const d=Math.hypot(e.clientX-down.x,e.clientY-down.y),dt=performance.now()-down.t;down=null;if(d>8||dt>450)return;
+  ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,camera);const hits=ray.intersectObjects(S.model.group.children,true);
+  for(const h of hits){let o=h.object;while(o&&!o.userData.part)o=o.parent;if(o&&S.model.parts.includes(o)){select(o);return}}select(null)});
+function select(p,stay){S.sel=p;hl.visible=!!p;if(p&&!stay)S.ptab='info';renderPanel()}
+
+/* ---------------- panel ---------------- */
+const TABS=[['info','INFO'],['lesson','LESSON'],['docs','DOCS'],['mol','MOL'],['tutor','TUTOR'],['quiz','QUIZ'],['learning','PROGRESS']];
+function setTab(t){S.ptab=t;renderPanel()}
+function renderTabs(){$('#ptabs').innerHTML=TABS.map(([k,v])=>`<button data-k="${k}" class="${S.ptab===k?'on':''}">${v}</button>`).join('');$('#ptabs').querySelectorAll('button').forEach(b=>b.onclick=()=>setTab(b.dataset.k))}
+function renderPanel(){renderTabs();const b=$('#pbody');if(!S.model)return;({info:renderInfo,lesson:renderLesson,docs:renderDocs,mol:renderMol,tutor:renderTutor,quiz:renderQuiz,learning:renderLearning})[S.ptab](b)}
+const REBUILD=new Set(['qchem:s','qchem:R','horb:o','nanolab:d','nanolab:v','nanolab:k','nanovessel:d','nanovessel:v','nanovessel:u','stm:d','stm:p','vib:s','vib:v','vib:i','md:rho','nanobot:d','nanobot:arms','qdot:d','reaction:h','reaction:o','circuit:par','nanosize:d','orbit:a','orbit:M','atom:z','pendulum:L','gears:na','gears:nb','cnt:n','cnt:m']);
+function renderInfo(b){const m=S.model;
+  b.innerHTML=`<h3>${esc(m.name)}</h3><div class="sub">${esc(LABS[m.lab]||m.lab)} · tap a part in 3D to select it</div>
+  <div class="box" style="margin-top:0">${esc(m.summary)}</div>
+  <div class="box ro" id="ro"></div>
+  <div id="ctl"></div>
+  <div class="box" id="partbox"></div>
+  <div class="sub">KEY FACTS</div><div class="box">${m.facts.map(f=>'• '+esc(f)).join('<br>')}</div>
+  <button class="btn" id="bq">Test my knowledge</button><button class="btn" id="bt">Explain this model</button>`;
+  const ctl=$('#ctl');m.controls.forEach(c=>{const row=document.createElement('div');row.className='row';const v=m.vals[c.id];row.innerHTML=`<span>${esc(c.label)}</span><input type="range" min="${c.min}" max="${c.max}" step="${c.step}" value="${v}"><b>${c.fmt(v)}</b>`;
+    const inp=row.querySelector('input'),bb=row.querySelector('b');inp.oninput=()=>{m.vals[c.id]=+inp.value;bb.textContent=c.fmt(+inp.value);if(m.set)m.set(c.id);if(REBUILD.has(m.id+':'+c.id)){m.build();S.sel=null;hl.visible=false}};ctl.appendChild(row)});
+  const pb=$('#partbox');if(S.sel){pb.innerHTML=`<b style="color:var(--c)">${esc(S.sel.userData.pname)}</b><br>${S.sel.userData.info}<br><button class="btn sm" id="ba">Ask the tutor about this part</button>`;$('#ba').onclick=()=>{setTab('tutor');ask('Explain the part "'+S.sel.userData.pname+'" of this model.')}}else pb.innerHTML='<span class="sub">No part selected. Tap the hologram, or tap a label.</span>';
+  $('#bq').onclick=()=>setTab('quiz');$('#bt').onclick=()=>{setTab('tutor');ask('Explain this model')};}
+setInterval(()=>{const r=$('#ro');if(r&&S.model&&S.ptab==='info')r.innerHTML=S.model.readout()},250);
+
+/* ---------------- tool bar ---------------- */
+function renderTools(){const t=$('#tools');
+  t.innerHTML=`<button class="chip" id="tRot">⟳ Rotate</button><button class="chip" id="tLab">Labels</button><button class="chip" id="tWire">Wire</button><button class="chip" id="tSim">Pause</button>
+  <label>Explode<input type="range" id="expl" min="0" max="1" step="0.01" value="0"></label><label>Cut<input type="range" id="sect" min="0" max="1" step="0.01" value="1"></label>
+  <button class="chip" id="tReset">Reset</button><button class="chip" id="tFile">Load .glb</button><button class="chip" id="tMic">🎤 Voice</button><button class="chip" id="tPanel">Panel</button>`;
+  $('#tRot').onclick=e=>{controls.autoRotate=!controls.autoRotate;e.target.classList.toggle('on',controls.autoRotate)};
+  $('#tLab').onclick=e=>{S.labels=!S.labels;e.target.classList.toggle('on',S.labels)};
+  $('#tWire').onclick=e=>{S.wire=!S.wire;e.target.classList.toggle('on',S.wire);S.model&&S.model.group.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(x=>x.wireframe=S.wire)})};
+  $('#tSim').onclick=e=>{S.sim=!S.sim;e.target.textContent=S.sim?'Pause':'Play'};
+  $('#expl').oninput=e=>{if(S.model&&S.model.noExplode){e.target.value=0;toast('Exploded view is not used for the solar system, because planets are moving');return}S.explodeT=+e.target.value};
+  $('#sect').oninput=e=>{S.section=+e.target.value;updateClip()};
+  $('#tReset').onclick=()=>{S.explodeT=0;$('#expl').value=0;S.section=1;$('#sect').value=1;updateClip();loadModel(S.model.userModel?null:S.model.id,S.model.userModel?S.model:null)};
+  $('#tFile').onclick=()=>$('#file').click();
+  $('#tMic').onclick=()=>{if(window.VisionHolo&&VisionHolo.voice)VisionHolo.voice();else toast('Voice works inside the VISION app')};
+  $('#tPanel').onclick=()=>document.body.classList.toggle('nopanel');
+}
+$('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;toast('Loading '+f.name+'…');
+  try{const buf=await f.arrayBuffer();new GLTFLoader().parse(buf,'',g=>{loadModel(null,fromGltf(g,f.name));saveGlb(f.name,buf);toast('Loaded '+f.name)},err=>toast('Could not read this model file: '+(err.message||err),4000))}catch(err){toast('Could not open the file',3500)}};
+
+/* ---------------- nav + model chips ---------------- */
+function renderNav(){const n=$('#nav');n.innerHTML=LABNAV.map(([k,v])=>`<div class="chip ${(S.lab===k||(k==='tutor'&&S.ptab==='tutor'&&false))?'on':''}" data-k="${k}">${v}</div>`).join('');
+  n.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{const k=c.dataset.k;document.body.classList.remove('nopanel');if(k==='tutor'){setTab('tutor')}else if(k==='learning'){setTab('learning')}else{S.lab=k;const first=REG.find(r=>k==='explorer'||r.meta.lab===k);if(first&&(!S.model||(k!=='explorer'&&S.model.lab!==k)))loadModel(first.meta.id);renderNav();renderModels();setTab('info')}})}
+function renderModels(){const mm=$('#models');const list=REG.filter(r=>S.lab==='explorer'||r.meta.lab===S.lab);
+  mm.innerHTML=list.map(r=>`<div class="chip ${S.model&&S.model.id===r.meta.id?'on':''}" data-id="${r.meta.id}">${esc(r.meta.name)}</div>`).join('');
+  mm.querySelectorAll('.chip').forEach(c=>c.onclick=()=>loadModel(c.dataset.id));renderNav()}
+
+/* ---------------- hybrid AI tutor ---------------- */
+let chat=[];const pend={};
+window.onNano=(tag,ok,text)=>{const f=pend[tag];if(f){delete pend[tag];f({ok,text})}};
+function cloud(prompt){return new Promise(res=>{if(Date.now()<CD){res({ok:false,text:'Cloud paused after an error; using offline mode'});return}if(!window.VisionHolo||!VisionHolo.nanoAsk||!navigator.onLine){res({ok:false,text:'No cloud connection'});return}const id='t'+Date.now()+Math.random();const fin=r=>{track(r);res(r)};pend[id]=fin;VisionHolo.nanoAsk(prompt,'',id);setTimeout(()=>{if(pend[id]){delete pend[id];fin({ok:false,text:'The cloud AI took too long'})}},70000)})}
+function parseJ(t){try{t=t.replace(/```json|```/g,'').trim();const i=Math.min(...['{','['].map(c=>t.indexOf(c)).filter(x=>x>=0));return JSON.parse(t.slice(i))}catch(e){return null}}
+const LV={beginner:'a beginner (simple words, everyday analogies)',intermediate:'an intermediate learner (some technical terms with short definitions)',advanced:'an advanced learner (precise terms, equations and quantitative detail)'};
+function localAnswer(q){const m=S.model,ql=q.toLowerCase();
+  const p=m.parts.find(p=>ql.includes(p.userData.pname.toLowerCase().replace(/ \(.*\)/,'').replace(/ ·.*/,'')));
+  if(p){S.sel=p;hl.visible=true;return {text:`${p.userData.pname}: ${p.userData.info.replace(/<br>/g,' ')}`,follow:['What does this part do?','How does it connect to the rest?']}}
+  const f=m.facts.find(f=>f.toLowerCase().split(/\W+/).some(w=>w.length>4&&ql.includes(w)));
+  return {text:`${m.name}: ${m.summary}`+(f?` ${f}`:` Key idea: ${m.facts[0]}`),follow:['Which part should I look at first?','Test my knowledge']}}
+function addMsg(cls,html,tag){const d=document.createElement('div');d.className='msg '+cls;d.innerHTML=html+(tag?`<div class="tag">${tag}</div>`:'');const log=$('#chatlog');if(log){log.appendChild(d);log.scrollTop=log.scrollHeight}return d}
+function renderTutor(b){b.innerHTML=`<h3>AI Tutor</h3><div class="sub">Teaching: ${esc(S.model.name)} · mode <b id="mtag" style="color:var(--c)">${S.mode.toUpperCase()}</b></div>
+ <div class="row" style="margin:2px 0"><button class="chip ${PR.level==='beginner'?'on':''}" data-l="beginner">Beginner</button><button class="chip ${PR.level==='intermediate'?'on':''}" data-l="intermediate">Intermediate</button><button class="chip ${PR.level==='advanced'?'on':''}" data-l="advanced">Advanced</button></div>
+ <div class="row" style="margin:2px 0"><button class="chip ${PR.mode==='auto'?'on':''}" data-m="auto">Auto</button><button class="chip ${PR.mode==='local'?'on':''}" data-m="local">Local only</button><button class="chip ${PR.mode==='cloud'?'on':''}" data-m="cloud">Cloud</button></div>
+ <div id="chatlog"></div><div id="fups"></div>
+ <div class="ask"><input type="text" id="qin" placeholder="Ask anything about this model…" autocomplete="off"><button class="btn" id="qgo">Ask</button></div>`;
+  b.querySelectorAll('[data-l]').forEach(x=>x.onclick=()=>{PR.level=x.dataset.l;PR.auto=false;save();renderTutor(b)});
+  b.querySelectorAll('[data-m]').forEach(x=>x.onclick=()=>{PR.mode=x.dataset.m;save();renderTutor(b)});
+  chat.forEach(c=>addMsg(c.r==='u'?'me':'ai',esc(c.t).replace(/\n/g,'<br>'),c.tag));
+  const go=()=>{const v=$('#qin').value.trim();if(v){$('#qin').value='';ask(v)}};$('#qgo').onclick=go;$('#qin').onkeydown=e=>{if(e.key==='Enter')go()};
+  if(!chat.length)addMsg('ai',`Hi, I am VISION. I can teach you about <b>${esc(S.model.name)}</b> step by step, at your level. Tap Explain this model, a part in 3D, or ask a question. You can also say "test my knowledge".`);
+  $('#fups').innerHTML=['Explain this model','Explain in simple language','Test my knowledge'].map(f=>`<button class="btn sm">${f}</button>`).join('');$('#fups').querySelectorAll('button').forEach(x=>x.onclick=()=>handleCommand(x.textContent));}
+async function ask(q){setTabIfNeeded();chat.push({r:'u',t:q});addMsg('me',esc(q));
+  const m=S.model;const simple=q.length<60&&/^(what is|what's|what are|show|select|highlight|tell me about|explain the part)/i.test(q.trim())&&m.parts.some(p=>q.toLowerCase().includes(p.userData.pname.toLowerCase().replace(/ \(.*\)/,'').replace(/ ·.*/,'')));
+  let useCloud=PR.mode==='cloud'||(PR.mode==='auto'&&!simple);if(PR.mode==='local')useCloud=false;
+  if(m.userModel&&PR.mode!=='local')useCloud=true;
+  const wait=addMsg('ai','<i>thinking…</i>');
+  let out=null;
+  if(useCloud){S.mode='cloud';const parts=m.parts.map(p=>p.userData.pname).slice(0,30).join('; ');
+    const ctx=chat.slice(-7,-1).map(c=>(c.r==='u'?'Student: ':'VISION: ')+c.t.slice(0,300)).join('\n');
+    const prompt=`You are VISION, a patient holographic science teacher inside an Android app. The student is looking at a 3D hologram of: ${m.subject}. Parts shown: ${parts}. ${S.sel?'The student selected the part "'+S.sel.userData.pname+'". ':''}Live values: ${m.readout().replace(/<[^>]+>/g,' ')}. Model description: ${m.summary} Listed facts: ${m.facts.join(' ')} ${S.sel?'Selected part data: '+S.sel.userData.info.replace(/<br>/g,' '):''} Say which numbers come from this data and which are general knowledge, and never present a simulation or idealised model as a measurement. Teach for ${LV[PR.level]}. Reply in the language the student wrote in. Be scientifically accurate; if unsure say so and do not invent facts. Explain step by step with at most 5 short numbered steps and finish with one real-world example. Reply with JSON only: {"answer":"plain text","followups":["3 short follow-up questions"],"highlight":"exact part name from the list or empty"}.\nConversation so far:\n${ctx}\nStudent question: ${q.slice(0,400)}`;
+    const r=await cloud(prompt);
+    if(r.ok){const j=parseJ(r.text);if(j&&j.answer)out={text:String(j.answer),follow:(j.followups||[]).slice(0,3),hl:j.highlight,tag:'CLOUD AI · '+PR.level};else out={text:r.text.replace(/[{}"]/g,'').slice(0,900),follow:[],tag:'CLOUD AI'}}
+    else if(/key/i.test(r.text))toast('Add your Gemini key in VISION settings for cloud answers',3500)}
+  if(!out){const l=localAnswer(q);S.mode=useCloud?'offline':'local';out={text:l.text,follow:l.follow,tag:(useCloud?'OFFLINE FALLBACK':'LOCAL')+' · built-in knowledge'}}
+  wait.remove();chat.push({r:'a',t:out.text,tag:out.tag});addMsg('ai',esc(out.text).replace(/\n/g,'<br>'),out.tag);
+  if(out.hl){const p=S.model.parts.find(p=>p.userData.pname===out.hl);if(p){S.sel=p;hl.visible=true}}
+  const f=$('#fups');if(f&&out.follow&&out.follow.length){f.innerHTML=out.follow.map(x=>`<button class="btn sm">${esc(x)}</button>`).join('');f.querySelectorAll('button').forEach(x=>x.onclick=()=>handleCommand(x.textContent))}
+  const mt=$('#mtag');if(mt)mt.textContent=S.mode.toUpperCase();
+  if(window.VisionHolo&&VisionHolo.speak)VisionHolo.speak(out.text.replace(/\s+/g,' ').slice(0,280));
+  chat=chat.slice(-14)}
+function setTabIfNeeded(){if(S.ptab!=='tutor'){S.ptab='tutor';renderPanel()}}
+
+/* ---------------- quiz ---------------- */
+let QZ=null;
+function renderQuiz(b){const m=S.model;
+  if(!QZ||QZ.id!==m.id){b.innerHTML=`<h3>Test my knowledge</h3><div class="sub">${esc(m.name)} · level ${PR.level}</div>${m.quiz.length?`<button class="btn" id="qloc">Start built-in quiz (${m.quiz.length} questions)</button>`:''}<button class="btn" id="qai">Generate AI quiz</button><div class="sub" id="qmsg" style="margin-top:8px"></div>`;
+    if($('#qloc'))$('#qloc').onclick=()=>startQuiz(m.id,m.quiz);$('#qai').onclick=async()=>{$('#qmsg').textContent='Asking the cloud AI…';const t=topic(m.id);const weak=t.scores.length&&avg(t.scores)<.6;
+      const r=await cloud(`Make 5 multiple-choice questions for ${LV[PR.level]} about: ${m.subject}${weak?' (the student is weak here, so include basics)':''}. Facts must be scientifically correct and each question must have exactly 3 options and one correct answer. Reply JSON only: [{"q":"","o":["","",""],"a":0,"w":"one-sentence explanation"}]`);
+      const j=r.ok?parseJ(r.text):null;if(Array.isArray(j)&&j.length&&j.every(x=>x.q&&Array.isArray(x.o)&&x.o.length>=2&&Number.isInteger(x.a)&&x.a>=0&&x.a<x.o.length))startQuiz(m.id,j.slice(0,6).map(x=>({q:String(x.q),o:x.o.map(String),a:x.a,w:String(x.w||'')})));
+      else $('#qmsg').textContent=m.quiz.length?'Cloud quiz is not available now. Use the built-in quiz.':'Cloud quiz is not available now. Check your internet and Gemini key.'};return}
+  drawQ(b)}
+const avg=a=>a.length?a.slice(-3).reduce((s,x)=>s+x.s/x.n,0)/Math.min(3,a.length):0;
+function startQuiz(id,qs){const sh=qs.map(q=>{const idx=q.o.map((_,i)=>i).sort(()=>Math.random()-.5);return {q:q.q,o:idx.map(i=>q.o[i]),a:idx.indexOf(q.a),w:q.w}});QZ={id,qs:sh,i:0,s:0,done:false,pick:-1};setTab('quiz')}
+function drawQ(b){const z=QZ;if(z.i>=z.qs.length){const t=topic(z.id);t.scores.push({t:Date.now(),s:z.s,n:z.qs.length});const r=z.s/z.qs.length;t.next=Date.now()+(r>=.8?7:r>=.6?3:1)*DAY;PR.xp+=z.s*10;
+    if(PR.auto){const a=avg(t.scores);PR.level=a>=.85&&t.scores.length>=2?(PR.level==='beginner'?'intermediate':'advanced'):(a<.5?(PR.level==='advanced'?'intermediate':'beginner'):PR.level)}save();
+    b.innerHTML=`<h3>Result: ${z.s} / ${z.qs.length}</h3><div class="box">${r>=.8?'Excellent. You understand this topic well.':r>=.6?'Good. A little more practice will help.':'This topic needs revision. Review the key facts and try again.'}<br>Next revision: ${new Date(t.next).toLocaleDateString()}<br>Level now: <b>${PR.level}</b></div><button class="btn" id="qa">Try again</button><button class="btn" id="qe">Back to the model</button>`;
+    $('#qa').onclick=()=>{QZ=null;renderPanel()};$('#qe').onclick=()=>{QZ=null;setTab('info')};z.done=true;return}
+  const q=z.qs[z.i];b.innerHTML=`<div class="sub">Question ${z.i+1} of ${z.qs.length} · score ${z.s}</div><h3>${esc(q.q)}</h3>${q.o.map((o,i)=>`<button class="opt" data-i="${i}">${esc(o)}</button>`).join('')}<div class="box" id="why" style="display:none"></div><button class="btn" id="nx" style="display:none">Next</button>`;
+  b.querySelectorAll('.opt').forEach(x=>x.onclick=()=>{if(z.pick>=0)return;z.pick=+x.dataset.i;const ok=z.pick===q.a;if(ok)z.s++;b.querySelectorAll('.opt').forEach((y,i)=>{if(i===q.a)y.classList.add('ok');else if(i===z.pick)y.classList.add('bad')});$('#why').style.display='block';$('#why').textContent=(ok?'Correct. ':'Not quite. ')+(q.w||'');$('#nx').style.display='inline-block'});
+  $('#nx').onclick=()=>{z.i++;z.pick=-1;drawQ(b)}}
+
+/* ---------------- My Learning ---------------- */
+function renderLearning(b){const rows=REG.map(r=>{const t=PR.topics[r.meta.id];return {m:r.meta,t}});const now=Date.now();
+  const studied=rows.filter(r=>r.t&&r.t.seen>0),weak=rows.filter(r=>r.t&&r.t.scores.length&&avg(r.t.scores)<.6),due=rows.filter(r=>r.t&&r.t.next&&r.t.next<=now),unseen=rows.filter(r=>!r.t||!r.t.seen);
+  const rec=weak[0]||due[0]||unseen[0]||rows[0];const quizzes=rows.reduce((s,r)=>s+(r.t?r.t.scores.length:0),0),perfect=rows.some(r=>r.t&&r.t.scores.some(x=>x.s===x.n&&x.n>0));
+  const ach=[['First lesson',studied.length>=1],['Explorer: 5 topics',studied.length>=5],['First quiz',quizzes>=1],['Perfect score',perfect],['All 5 labs',['science','nano','engineering','space'].every(l=>rows.some(r=>r.m.lab===l&&r.t&&r.t.seen))]];
+  const labs=['science','nano','engineering','space'].map(l=>{const rs=rows.filter(r=>r.m.lab===l);const p=rs.filter(r=>r.t&&r.t.scores.length).reduce((s,r)=>s+avg(r.t.scores),0)/rs.length;return `<div class="sub" style="margin:6px 0 2px">${LABS[l]} · ${Math.round(p*100)}%</div><div class="bar"><i style="width:${Math.round(p*100)}%"></i></div>`}).join('');
+  b.innerHTML=`<h3>My Learning</h3><div class="sub">Level <b style="color:var(--c)">${PR.level}</b> ${PR.auto?'(adjusts automatically)':'(set by you)'} · XP ${PR.xp} · ${studied.length}/${rows.length} topics opened</div>
+  <div class="box"><b style="color:var(--c)">Recommended next</b><br>${esc(rec.m.name)} ${weak.includes(rec)?'(weak topic: review it)':due.includes(rec)?'(revision is due)':unseen.includes(rec)?'(new)':''}<br><button class="btn sm" id="rl">Open</button><button class="btn sm" id="ra">${PR.auto?'Level: automatic':'Use automatic level'}</button></div>
+  <div class="sub">KNOWLEDGE MAP</div><div class="box">${labs}</div>
+  <div class="sub">TOPICS</div>${rows.map(r=>{const t=r.t,sc=t&&t.scores.length?Math.round(avg(t.scores)*100):null;return `<div class="box" style="margin:4px 0;padding:6px 8px"><b>${esc(r.m.name)}</b> · ${t&&t.seen?'opened '+t.seen+'x':'not opened'} ${sc!==null?'· score '+sc+'%':''}${t&&t.next?'<br><span class="sub">Revise on '+new Date(t.next).toLocaleDateString()+(t.next<=now?' (due)':'')+'</span>':''}${sc!==null&&sc<60?'<br><span style="color:#ff8a8a">Weak topic</span>':''}</div>`}).join('')}
+  <div class="sub">ACHIEVEMENTS</div><div class="box">${ach.map(a=>(a[1]?'🏆 ':'🔒 ')+a[0]).join('<br>')}</div>${learnExtra()}<button class="btn sm" id="rs">Reset my progress</button>`;if($('#pq'))$('#pq').onclick=personalQuiz;
+  $('#rl').onclick=()=>{S.lab='explorer';loadModel(rec.m.id);setTab('info')};$('#ra').onclick=()=>{PR.auto=true;save();renderLearning(b)};$('#rs').onclick=()=>{if(confirm('Delete all learning progress on this device?')){PR={topics:{},level:'beginner',auto:true,mode:'auto',xp:0,stats:{ok:0,fail:0},docs:[]};save();renderLearning(b)}}}
+
+/* ---------------- voice and text commands ---------------- */
+function handleCommand(t){const s=t.toLowerCase().replace(/^vision[, ]*/,'').trim();let r;
+  if(/stop (the )?(rotat|spin)/.test(s)){controls.autoRotate=false;toast('Rotation stopped');return}
+  if(/\b(rotate|spin)\b/.test(s)){controls.autoRotate=true;toast('Rotating');return}
+  if(/(internal|inside|cross.?section|cut open)/.test(s)){S.section=.5;$('#sect').value=.5;updateClip();S.explodeT=.5;$('#expl').value=.5;toast('Showing the internal structure');return}
+  if(/(explode|take apart|disassembl)/.test(s)){if(S.model.noExplode){toast('Exploded view is not used here');return}S.explodeT=1;$('#expl').value=1;return}
+  if(/(assemble|put (it )?together|reset view)/.test(s)){S.explodeT=0;$('#expl').value=0;S.section=1;$('#sect').value=1;updateClip();return}
+  if(/(start|run|play|begin) .*(simulation|experiment)|^(start|play) (it)?$/.test(s)){S.sim=true;$('#tSim').textContent='Pause';toast('Simulation running');return}
+  if(/(stop|pause) .*(simulation|experiment)/.test(s)){S.sim=false;$('#tSim').textContent='Play';return}
+  if(/label/.test(s)){S.labels=!S.labels;$('#tLab').classList.toggle('on',S.labels);return}
+  if(/(step.by.step|lesson|teach me)/.test(s)&&!/(simple|easy|beginner|child)/.test(s)){setTab('lesson');return}
+  if(/(test|quiz)/.test(s)){setTab('quiz');return}
+  if(/(simple|easy|beginner|child)/.test(s)){PR.level='beginner';PR.auto=false;save();ask('Explain this model in simple language');return}
+  if(/advanced/.test(s)){PR.level='advanced';PR.auto=false;save();ask('Explain this model in an advanced way');return}
+  if(r=s.match(/^(show|open|load)\s+(the\s+)?(.+)/)){const q=r[3];const f=REG.find(x=>x.meta.name.toLowerCase().includes(q)||q.includes(x.meta.name.toLowerCase().split(' ')[0]));if(f){loadModel(f.meta.id);return}}
+  ask(t)}
+window.onVoice=t=>{toast('Heard: '+t,2200);handleCommand(t)};
+
+/* ---------------- main loop ---------------- */
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+  if(w>h)camera.setViewOffset(w,h,Math.min(350,w*.44)/2,0,w,h);else camera.clearViewOffset()}
+addEventListener('resize',resize);
+let last=performance.now(),frames=0,slow=0;
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;S.t+=dt;
+  if(S.model){const m=S.model;m.update(dt,S.sim);
+    S.explode+=(S.explodeT-S.explode)*Math.min(1,dt*5);const ex=S.explode*m.radius*.55;
+    m.parts.forEach(p=>{p.position.copy(p.userData.base).addScaledVector(p.userData.dir,ex)});
+    if(S.sel){_b.setFromObject(S.sel);if(!_b.isEmpty()){hl.box.copy(_b);hl.visible=true}}}
+  controls.update();renderer.render(scene,camera);updateLabels();
+  // adaptive quality: lower pixel ratio on slow devices
+  frames++;if(dt>.034)slow++;if(frames===90){if(slow>55&&renderer.getPixelRatio()>1){renderer.setPixelRatio(1);resize()}frames=0;slow=0}}
+try{renderTools();resize();renderNav();loadModel('engine');const q=new URLSearchParams(location.search).get('tab');
+  if(q==='tutor')setTab('tutor');else if(q==='learning')setTab('learning');else if(LABS[q]&&q!=='explorer'){S.lab=q;const f=REG.find(r=>r.meta.lab===q);if(f)loadModel(f.meta.id);renderModels()}
+  nanoLink();
+  requestAnimationFrame(loop);window.__ready=true}catch(e){document.getElementById('fatal').style.display='flex';console.error(e);window.__err=String(e&&e.stack||e)}
+/* Nano Hologram: opens the model sent from Nano (?tab=nano&model=cnt or &model=molecule&mol=Water) */
+function nanoLink(){const q=new URLSearchParams(location.search),id=q.get('model');if(!id)return;
+  if(!REG.some(r=>r.meta.id===id)){toast('This model is not in the Hologram library',3500);return}
+  if(id==='molecule'){const n=(q.get('mol')||'').toLowerCase(),x=n&&LIB.find(o=>o.name.toLowerCase().startsWith(n));if(x)setMol(x)}
+  S.lab='nano';loadModel(id);S.labels=true;$('#tLab').classList.add('on');setTab('info');
+  const t=$('#tools'),add=(label,fn)=>{const b=document.createElement('button');b.className='chip on';b.textContent=label;b.onclick=fn;t.prepend(b)};
+  add('Explain with VISION AI',()=>{document.body.classList.remove('nopanel');setTab('tutor');ask(S.sel?'Explain the part "'+S.sel.userData.pname+'" of this model.':'Explain this model')});}
+window.__VL={S,REG,loadModel,handleCommand,select,PR};
+</script>
+<script>addEventListener('error',e=>{window.__jserr=(window.__jserr||'')+e.message+' @'+e.lineno+'\n'});
+setTimeout(()=>{if(!window.__ready){document.getElementById('fatal').style.display='flex'}},9000);</script>
+</body></html>
