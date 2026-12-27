@@ -30,10 +30,22 @@ jobs:
           SETTINGS=$(find app-project -name 'settings.gradle*' | grep -v flutter_module | head -n 1)
           if [ -z "$SETTINGS" ]; then echo "::error::No settings.gradle in zip"; exit 1; fi
           DIR=$(dirname "$SETTINGS")
-          if [ ! -f "$DIR/app/src/release/AndroidManifest.xml" ]; then
-            echo "::error::Upload VISION 12.0-alpha2 or newer first"; exit 1
+          if [ ! -f "$DIR/app/src/main/java/com/vision/assistant/AiReports.kt" ]; then
+            echo "::error::Upload VISION 12.0-alpha4 or newer first"; exit 1
           fi
           echo "DIR=$DIR" >> "$GITHUB_ENV"
+
+      - name: Where AI reply reports go
+        env:
+          URL: ${{ secrets.VISION_REPORT_URL }}
+          KEY: ${{ secrets.VISION_REPORT_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "::error::Add the secrets VISION_REPORT_URL and VISION_REPORT_KEY (your Supabase address and publishable key)"; exit 1
+          fi
+          case "$KEY" in sb_secret_*) echo "::error::That is the secret key. Use the publishable key"; exit 1;; esac
+          mkdir -p "$DIR/app/src/main/assets"
+          jq -n --arg url "$URL" --arg key "$KEY" '{url:$url,key:$key}' > "$DIR/app/src/main/assets/report.json"
 
       - name: Upload key
         env:
