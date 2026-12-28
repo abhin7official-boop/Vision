@@ -6,10 +6,10 @@ window.addEventListener("error",function(e){show("ERR "+e.message+" @"+(e.lineno
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Vision Hologram</title>
 <style>
-:root{--c:#45b6ff;--bg:#08162a}
+:root{--c:#ff3b52;--bg:#2a1719}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;color:#f3f4f7;font:12px -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
-html{background:radial-gradient(90% 60% at 50% 42%,var(--bg) 0,#0a0507 55%,#030203 100%)}
+html{background:radial-gradient(90% 60% at 50% 42%,var(--bg) 0,#0a0507 55%,#030202 100%)}
 #gl,#fx{position:fixed;inset:0;width:100%;height:100%}
 /* the camera is only used to scan an object, so it stays hidden until then */
 video{position:fixed;right:0;bottom:0;width:120px;height:90px;opacity:.02;pointer-events:none}
@@ -32,7 +32,7 @@ button.on{background:var(--c);border-color:var(--c);color:#14060a}
 #panel .row{display:flex;gap:8px;margin-top:8px}
 #panel .row button:first-child{flex:1}
 #panel button{padding:12px}
-#hud{position:fixed;right:10px;top:calc(env(safe-area-inset-top,0px) + 96px);width:150px;padding:8px 10px;display:none;pointer-events:none;font-size:9px;line-height:1.55;letter-spacing:.08em;border:1px solid var(--c);border-radius:6px;background:rgba(4,10,18,.55);box-shadow:0 0 14px -4px var(--c),inset 0 0 12px -6px var(--c);clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px))}
+#hud{position:fixed;right:10px;top:calc(env(safe-area-inset-top,0px) + 96px);width:150px;padding:8px 10px;display:none;pointer-events:none;font-size:9px;line-height:1.55;letter-spacing:.08em;border:1px solid var(--c);border-radius:6px;background:rgba(18,10,11,.55);box-shadow:0 0 14px -4px var(--c),inset 0 0 12px -6px var(--c);clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px))}
 #hud b{display:block;margin-bottom:3px;font-size:11px;letter-spacing:.14em;text-shadow:0 0 8px var(--c)}
 #hud .ok{color:#4ade80}
 #hud .log{margin-top:4px;color:rgba(255,255,255,.55)}
@@ -41,16 +41,16 @@ body.hasmodel #hud{display:block}
 #sweep{position:fixed;left:0;right:0;height:3px;background:var(--c);box-shadow:0 0 24px 8px var(--c);display:none;pointer-events:none;animation:sweep 1.6s ease-in-out infinite alternate}
 @keyframes sweep{from{top:12%}to{top:80%}}
 
-#tv{position:fixed;inset:0;z-index:30;display:none;background:radial-gradient(ellipse at 50% 55%,#1a0b3a 0%,#05010d 75%)}
+#tv{position:fixed;inset:0;z-index:30;display:none;background:radial-gradient(ellipse at 50% 55%,#3a2023 0%,#0d0708 75%)}
 #tvc{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-#tvx{position:absolute;right:12px;top:12px;padding:10px 16px;font:600 12px system-ui;letter-spacing:.14em;color:#fff;background:rgba(20,6,40,.8);border:1px solid #b878ff;border-radius:4px}
+#tvx{position:absolute;right:12px;top:12px;padding:10px 16px;font:600 12px system-ui;letter-spacing:.14em;color:#fff;background:rgba(40,22,24,.8);border:1px solid #ff3b52;border-radius:4px}
 #tvt{position:absolute;left:0;right:0;top:16px;text-align:center;font:600 11px system-ui;letter-spacing:.3em;color:#ffc857;text-shadow:0 0 10px #ffc857}
 #tkey{position:fixed;inset:0;z-index:31;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.8);padding:20px}
-#tkey div{max-width:340px;width:100%;background:#14062c;border:1px solid #b878ff;border-radius:6px;padding:18px;color:#f1e4ff;font:13px/1.5 system-ui}
-#tkey input{width:100%;margin:10px 0;padding:10px;background:#05010d;color:#fff;border:1px solid #b878ff;border-radius:4px;font:13px monospace}
-#tkey button{padding:10px 14px;margin-right:8px;background:#2a0f55;color:#fff;border:1px solid #b878ff;border-radius:4px;font:600 12px system-ui;letter-spacing:.08em}
-#tprog{position:fixed;left:16px;right:16px;bottom:120px;z-index:20;display:none;height:4px;background:rgba(184,120,255,.25)}
-#tprog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#b878ff,#ff3cbe,#ffc857);transition:width .4s}
+#tkey div{max-width:340px;width:100%;background:#2c181a;border:1px solid #ff3b52;border-radius:6px;padding:18px;color:#f1e4ff;font:13px/1.5 system-ui}
+#tkey input{width:100%;margin:10px 0;padding:10px;background:#0d0708;color:#fff;border:1px solid #ff3b52;border-radius:4px;font:13px monospace}
+#tkey button{padding:10px 14px;margin-right:8px;background:#4c3b1e;color:#fff;border:1px solid #ff3b52;border-radius:4px;font:600 12px system-ui;letter-spacing:.08em}
+#tprog{position:fixed;left:16px;right:16px;bottom:120px;z-index:20;display:none;height:4px;background:rgba(255,59,82,.25)}
+#tprog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff3b52,#ff3cbe,#ffc857);transition:width .4s}
 </style>
 </head>
 <body>
@@ -84,7 +84,7 @@ window.__t3 = (async function () {
     if (window.THREE) break;
     await new Promise(res => { const t = document.createElement("script"); t.src = u; t.onload = t.onerror = res; document.head.appendChild(t); setTimeout(res, 12000); });
   }
-  if (!window.THREE) { const d = document.createElement("div"); d.style.cssText = "position:fixed;left:12px;right:12px;top:40%;z-index:99;background:#041326;border:1px solid #3fb8ff;color:#cfeeff;padding:16px;font:13px/1.5 system-ui;text-align:center"; d.innerHTML = "<b>3D engine (three.js) could not load.</b><br>Check your internet connection, or add three.min.js next to hologram.html."; document.body.appendChild(d); }
+  if (!window.THREE) { const d = document.createElement("div"); d.style.cssText = "position:fixed;left:12px;right:12px;top:40%;z-index:99;background:#1b0e11;border:1px solid #d4af37;color:#f7efe6;padding:16px;font:13px/1.5 system-ui;text-align:center"; d.innerHTML = "<b>3D engine (three.js) could not load.</b><br>Check your internet connection, or add three.min.js next to hologram.html."; document.body.appendChild(d); }
 })();
 </script>
 <script type="module">
