@@ -14,7 +14,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.11.1'
       - name: Use my signing key
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -27,6 +27,11 @@ jobs:
           SETTINGS=$(find app-project -name 'settings.gradle*' | head -n 1)
           if [ -z "$SETTINGS" ]; then echo "No settings.gradle in zip"; exit 1; fi
           cd "$(dirname "$SETTINGS")"
+          # Android 16 (API 36)
+          sed -i 's/version "8\.5\.2"/version "8.9.1"/' build.gradle.kts
+          sed -i 's/compileSdk = 34/compileSdk = 36/; s/targetSdk = 34/targetSdk = 36/' app/build.gradle.kts
+          sed -i '/android.suppressUnsupportedCompileSdk/d' gradle.properties
+          grep -q '8\.9\.1' build.gradle.kts && grep -q 'targetSdk = 36' app/build.gradle.kts
           sed -i 's/fun setMode(/@JvmName("applyMode") fun setMode(/' app/src/main/java/com/vision/assistant/ClapService.kt
           # offline speech model for the "hey vision" wake word
           curl -fL --retry 3 -o /tmp/model.zip https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip
@@ -57,7 +62,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.11.1'
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.27.4'
@@ -75,6 +80,11 @@ jobs:
           SETTINGS=$(find app-project -name 'settings.gradle*' | grep -v flutter_module | head -n 1)
           if [ -z "$SETTINGS" ]; then echo "No settings.gradle in zip"; exit 1; fi
           cd "$(dirname "$SETTINGS")"
+          # Android 16 (API 36)
+          sed -i 's/version "8\.5\.2"/version "8.9.1"/' build.gradle.kts
+          sed -i 's/compileSdk = 34/compileSdk = 36/; s/targetSdk = 34/targetSdk = 36/' app/build.gradle.kts
+          sed -i '/android.suppressUnsupportedCompileSdk/d' gradle.properties
+          grep -q '8\.9\.1' build.gradle.kts && grep -q 'targetSdk = 36' app/build.gradle.kts
           sed -i 's/fun setMode(/@JvmName("applyMode") fun setMode(/' app/src/main/java/com/vision/assistant/ClapService.kt
           # offline speech model for the "hey vision" wake word
           curl -fL --retry 3 -o /tmp/model.zip https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip
